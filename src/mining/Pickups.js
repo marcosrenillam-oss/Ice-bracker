@@ -92,7 +92,8 @@ export class Pickups {
     for (const id in this.meshes) {
       const m = this.meshes[id];
       m.count = Math.min(CAP, counts[id]);
-      m.instanceMatrix.needsUpdate = true;
+      m.visible = m.count > 0;
+      if (m.visible) m.instanceMatrix.needsUpdate = true;
     }
   }
 

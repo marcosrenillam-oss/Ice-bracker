@@ -32,6 +32,7 @@ and keeps working offline after the first load. Progress is stored locally in In
 | Use / interact | Hand button that appears near buildings | E |
 | Jump | ↑ button | Space |
 | Tools | Tool bar at the bottom | 1–5 |
+| Ride / get off vehicle | Hand button next to the snowmobile | E |
 | Inventory / menu | Top-right buttons | Tab / Esc |
 
 ## What is implemented
@@ -78,8 +79,11 @@ and keeps working offline after the first load. Progress is stored locally in In
 - Done: hidden cave + grotto discovered as named places; 8 unique buried discoveries across the five
   collection categories, each revealed by digging (with a faint shimmer hint), a discovery fanfare,
   rewards and a collection view with rarity and lore that hints at something enormous under the glacier.
+- Done: a drivable snowmobile crafted at the Workshop (2 upgrades for speed and cargo), terrain-following
+  physics, collisions, tilt, headlight, chase camera with orbit, engine sound, and a cargo rack that enlarges
+  your carrying capacity.
 - Not yet: world map and the other regions (Crystal Caves, Ancient Glacier, Frozen Industrial, The Abyss),
-  vehicles, museum building.
+  the other vehicles (trucks, excavator, drilling rig), garage, museum building.
 
 **Milestones 5–6 — not started**: expeditions, research tree, museum, large projects.
 Polish work done so far: procedural audio (wind, ice creaks, machinery hum, generative ambient music,
@@ -105,7 +109,8 @@ src/
 ```
 
 Mobile performance choices: one field array per region with 16³ chunk meshing (only touched chunks are
-remeshed), instancing for formations, trees, fragments, pickups and conveyor items, a pooled point-light
+remeshed) drawn as 32×32 m column groups (~25 terrain draw calls), static building parts merged per
+material (a fully built base is ~300 draw calls including the shadow pass), instancing for formations, trees, fragments, pickups and conveyor items, a pooled point-light
 set assigned to the nearest lamps, pooled particles/decals, distance culling, scalable quality
 (pixel ratio, shadows, bloom, draw distance, snow density) with automatic downgrade if the frame rate drops.
 
@@ -115,7 +120,8 @@ set assigned to the nearest lamps, pooled particles/decals, distance culling, sc
 3. Build the Workshop → craft the Reinforced pickaxe → switch tools from the tool bar.
 4. Build the Crusher → put common ice in storage → watch blocks ride the conveyor.
 5. Build the Crew quarters → hire a miner → the worker walks to an ice face; output shows per minute.
-6. Find the cave in the north cliff (compass marker) and the crystal chamber inside.
-7. Look for golden shimmers in the snow and dig: unearth a discovery, then open Inventory → Collection.
-8. Close the app, reopen → Continue: position, holes, buildings, crew and production are restored, with
+6. Craft the Snowmobile at the Workshop → walk to it → Ride → drive with the joystick, look-drag to orbit.
+7. Find the cave in the north cliff (compass marker) and the crystal chamber inside.
+8. Look for golden shimmers in the snow and dig: unearth a discovery, then open Inventory → Collection.
+9. Close the app, reopen → Continue: position, holes, buildings, crew and production are restored, with
    an "offline production" summary.

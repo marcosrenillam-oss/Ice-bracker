@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, BUILDING_ORDER, PRODUCERS } from '../data/buildings.js';
 import { RESOURCES } from '../data/resources.js';
-import { buildModel, buildPlot, lampPost, radioTower, crate, barrel, fence, textSprite, glowSprite, getMats } from './BuildingModels.js';
+import { buildModel, buildPlot, lampPost, radioTower, crate, barrel, fence, textSprite, glowSprite, getMats, mergeStatic } from './BuildingModels.js';
 import { bus } from '../core/events.js';
 
 export class Base {
@@ -114,7 +114,9 @@ export class Base {
     const items = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.22, 0.32), new THREE.MeshStandardMaterial({ color: R.color, emissive: R.emissive, roughness: 0.2, metalness: R.metal ? 0.8 : 0 }), 24);
     items.castShadow = true;
     items.frustumCulled = false;
+    items.userData.dynamic = true;
     g.add(items);
+    mergeStatic(g);
     this.group.add(g);
     this.conveyors[id] = { group: g, len, items, offset: Math.random() };
   }
@@ -127,9 +129,14 @@ export class Base {
       this.lamps.push(add(lampPost(), Math.cos(a) * 6.5, Math.sin(a) * 6.5, -a));
     }
     this.tower = add(radioTower(), 5, -19.5);
-    add(crate(), -4, 15, 0.3); add(crate(0.8), -3.2, 15.6, 0.8); add(barrel(), 3.5, 15.2); add(barrel(), 4.2, 14.6);
-    add(crate(), 18, 5, 0.5); add(barrel(), -18.5, 5.5);
-    add(fence(8), 7, 19, -0.1);
+    const props = new THREE.Group();
+    const addP = (obj, x, z, ry = 0) => { obj.position.set(x, 0, z); obj.rotation.y = ry; props.add(obj); };
+    addP(crate(), -4, 15, 0.3); addP(crate(0.8), -3.2, 15.6, 0.8); addP(barrel(), 3.5, 15.2); addP(barrel(), 4.2, 14.6);
+    addP(crate(), 18, 5, 0.5); addP(barrel(), -18.5, 5.5);
+    addP(fence(8), 7, 19, -0.1);
+    mergeStatic(props);
+    props.position.copy(this.world(0, 0));
+    this.group.add(props);
     // welcome sign at the plaza entrance
     const s = textSprite(['ICE BREAKER', this.ctx.i18n.t('base.hq')], { scale: 2.6 });
     s.position.copy(this.world(0, -19.5)); s.position.y += 7;

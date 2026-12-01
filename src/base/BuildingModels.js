@@ -1,5 +1,6 @@
 // Procedural models for the base: buildings, machines, plots, lamps, decor. Front of each model faces +Z.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeGlowTexture } from '../render/materials.js';
 
 const M = {};
@@ -95,6 +96,34 @@ export function buildModel(id, level = 1) {
     case 'smelter': smelter(g, level); break;
     case 'barracks': barracks(g, level); break;
     default: box(g, 3, 3, 3, M.concrete, 0, 1.5, 0);
+  }
+  return mergeStatic(g);
+}
+
+// Merge every static mesh of a model into one mesh per material (draw-call reduction for mobile).
+// Meshes flagged userData.dynamic (animated transforms / visibility) and their children stay separate.
+export function mergeStatic(g) {
+  g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const buckets = new Map();
+  const remove = [];
+  const isDynamic = (o) => { for (let p = o; p && p !== g; p = p.parent) if (p.userData.dynamic) return true; return false; };
+  g.traverse((o) => {
+    if (!o.isMesh || o === g || isDynamic(o) || o.children.length) return;
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const key = o.material.uuid;
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, geos: [], shadow: o.castShadow });
+    buckets.get(key).geos.push(geo);
+    remove.push(o);
+  });
+  for (const o of remove) o.parent.remove(o);
+  for (const { mat, geos, shadow } of buckets.values()) {
+    const merged = new THREE.Mesh(mergeGeometries(geos), mat);
+    merged.castShadow = shadow; merged.receiveShadow = true;
+    g.add(merged);
+    geos.forEach((x) => x.dispose());
   }
   return g;
 }
@@ -240,12 +269,13 @@ function crusher(g, level) {
   hop.rotation.y = Math.PI / 4; hop.position.y = 3.35; hop.castShadow = true;
   hop.material = M.steel; g.add(hop);
   const ice = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 0.7, 0.3, 4), new THREE.MeshStandardMaterial({ color: 0xaad8f5, roughness: 0.2, emissive: 0x0c3050 }));
-  ice.rotation.y = Math.PI / 4; ice.position.y = 3.85; g.add(ice);
+  ice.rotation.y = Math.PI / 4; ice.position.y = 3.85; ice.userData.dynamic = true; g.add(ice);
   g.userData.fill = ice;
   // rollers
   const rollers = [];
   for (const x of [-0.35, 0.35]) {
     const r = cyl(g, 0.3, 0.3, 1.6, M.dark, x, 1.9, 0, 10, Math.PI / 2, 0);
+    r.userData.dynamic = true;
     for (let i = 0; i < 6; i++) { const t = box(g, 0.08, 0.68, 0.08, M.steel, 0, 0, 0); r.add(t); t.position.set(0, -0.7 + i * 0.28, 0); t.rotation.y = i; t.scale.set(1, 0.2, 9); }
     rollers.push(r);
   }
@@ -273,6 +303,7 @@ function purifier(g, level) {
     const win = cyl(g, 0.86, 0.86, 1.4, M.glass, x, 1.8, -0.5, 16);
     win.castShadow = false;
     const fl = cyl(g, 0.7, 0.7, 1.2, M.fluid, x, 1.6, -0.5, 16);
+    fl.userData.dynamic = true;
     tanks.push(fl);
     box(g, 1.9, 0.12, 0.2, M.orange, x, 0.8, 0.4);
   }
@@ -351,7 +382,7 @@ export function buildPlot(w, d) {
     const cap = box(g, 0.2, 0.15, 0.2, M.glow, x, 1.15, z);
     const s = glowSprite(0xffa040, 1.0, 0.8); s.position.copy(cap.position); g.add(s);
   }
-  return g;
+  return mergeStatic(g);
 }
 
 // ------------------------------------------------------------------ decor
@@ -362,7 +393,7 @@ export function lampPost() {
   box(g, 0.9, 0.08, 0.08, M.dark, 0.4, 4.15, 0);
   const head = box(g, 0.35, 0.16, 0.25, M.glow, 0.8, 4.05, 0);
   const s = glowSprite(0xffa848, 3.2, 0.85); s.position.copy(head.position); s.position.y -= 0.1; g.add(s);
-  return g;
+  return mergeStatic(g);
 }
 
 export function radioTower() {
@@ -385,7 +416,8 @@ export function radioTower() {
   g.userData.blink = [top, s];
   const dish = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8, 0, Math.PI * 2, 0, Math.PI / 3), M.steel);
   dish.position.set(0.5, h - 3, 0.5); dish.rotation.set(-1.2, 0.6, 0); g.add(dish);
-  return g;
+  top.userData.dynamic = true;
+  return mergeStatic(g);
 }
 
 export function crate(s = 1) { mats(); const g = new THREE.Group(); box(g, 0.9 * s, 0.9 * s, 0.9 * s, M.woodL, 0, 0.45 * s, 0); box(g, 0.95 * s, 0.1 * s, 0.95 * s, M.snow, 0, 0.92 * s, 0); return g; }

@@ -167,14 +167,16 @@ export class Game {
   async startGame(fresh) {
     this.audio.unlock();
     if (fresh) {
-      const dirty = this.state.world.carves.length || Object.keys(this.state.world.props).length || this.state.buildings.storage;
-      this.state = newState();
-      this.eco = new Economy(this.state);
-      this.ui.menuLoading(true);
-      await new Promise((r) => setTimeout(r, 30));
-      void dirty;
-      this._treeCol = null;
-      this.buildWorld();
+      // First run: the world generated at boot is already pristine and bound to a fresh state.
+      const pristine = !this.hasSave && !this.startedOnce;
+      if (!pristine) {
+        this.state = newState();
+        this.eco = new Economy(this.state);
+        this.ui.menuLoading(true);
+        await new Promise((r) => setTimeout(r, 30));
+        this._treeCol = null;
+        this.buildWorld();
+      }
       const sp = this.world.spawn;
       this.player.setPose(sp.x, sp.y, sp.z, 0, -0.05);
       await this.save(false);
@@ -193,6 +195,7 @@ export class Game {
     this.ui.renderToolbar();
     this.vm.setTool(this.state.tool);
     this.playing = true;
+    this.startedOnce = true;
     this.input.setEnabled(true);
     this.updateObjective(true);
   }
@@ -445,6 +448,7 @@ export class Game {
     this.env.update(cam.position);
     this.chunks.updateVisibility(cam.position);
     this.r.vmCamera.position.set(0, 0, 0);
+    this.r.renderer.info.reset();
     this.r.render(this.playing && !this.ui.isOpen() && !this.riding);
   }
 

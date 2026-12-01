@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export const QUALITY = {
   low: { pixelRatio: 1.0, shadows: false, shadowSize: 0, bloom: false, draw: 95, snow: 900 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, bloom: false, draw: 125, snow: 1600 },
+  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, bloom: false, draw: 110, snow: 1600 },
   high: { pixelRatio: 2.0, shadows: true, shadowSize: 2048, bloom: true, draw: 160, snow: 2600 },
 };
 
@@ -20,6 +20,7 @@ export class Renderer {
     this.renderer.toneMappingExposure = 0.92;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.info.autoReset = false;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 900);
