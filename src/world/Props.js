@@ -61,12 +61,32 @@ export class Props {
       crystal_cluster: crystalGeometry(11),
       violet_cluster: crystalGeometry(23),
       mineral_rock: jitter(new THREE.DodecahedronGeometry(0.85, 1).scale(1.1, 0.75, 1).translate(0, 0.45, 0), 0.28, 7),
+      fossil_block: (() => {
+        const ice = jitter(new THREE.BoxGeometry(1.5, 1.1, 1.2, 2, 2, 2).translate(0, 0.55, 0), 0.18, 13).toNonIndexed();
+        const bone = new THREE.CapsuleGeometry(0.08, 0.9, 3, 6).rotateZ(1.2).translate(0, 0.55, 0).toNonIndexed();
+        const rib = new THREE.TorusGeometry(0.28, 0.04, 5, 10, Math.PI).rotateY(0.6).translate(0.15, 0.5, 0.1).toNonIndexed();
+        for (const g of [ice, bone, rib]) for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+        const m = mergeGeometries([ice, bone, rib]); m.computeVertexNormals(); return m;
+      })(),
+      scrap_heap: (() => {
+        const parts = [];
+        const r = mulberry32(31);
+        for (let i = 0; i < 7; i++) {
+          const g = (i % 3 === 0 ? new THREE.CylinderGeometry(0.18, 0.18, 1.2, 8) : new THREE.BoxGeometry(0.3 + r() * 0.6, 0.12 + r() * 0.3, 0.3 + r() * 0.7)).toNonIndexed();
+          g.rotateX(r() * 2); g.rotateY(r() * 6); g.translate((r() - 0.5) * 1.2, 0.25 + r() * 0.5, (r() - 0.5) * 1.2);
+          for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+          parts.push(g);
+        }
+        const m = mergeGeometries(parts); m.computeVertexNormals(); return m;
+      })(),
     };
     this.mats = {
       ice_boulder: createPropMaterial({ color: 0x8cc9ee, roughness: 0.05, opacity: 0.93, envMap, envMapIntensity: 1.4, inner: [0.08, 0.26, 0.48] }),
       crystal_cluster: createPropMaterial({ color: 0x5ad8ff, roughness: 0.12, envMap, emissive: 0x0b6ea6, emissiveIntensity: 1.2, inner: [0.25, 0.7, 1.0] }),
       violet_cluster: createPropMaterial({ color: 0xa47cff, roughness: 0.12, envMap, emissive: 0x4a1ab0, emissiveIntensity: 1.3, inner: [0.5, 0.3, 1.0] }),
       mineral_rock: createPropMaterial({ color: 0x4d4440, roughness: 0.85, envMap, envMapIntensity: 0.3, inner: [0.02, 0.02, 0.03], veins: [1.4, 0.55, 0.12] }),
+      fossil_block: createPropMaterial({ color: 0x7fb4dc, roughness: 0.1, envMap, envMapIntensity: 1.2, inner: [0.06, 0.18, 0.3], veins: [0.5, 0.45, 0.3] }),
+      scrap_heap: createPropMaterial({ color: 0x7a5a44, roughness: 0.6, metalness: 0.6, envMap, envMapIntensity: 0.6, inner: [0.02, 0.01, 0.0], veins: [0.6, 0.25, 0.05] }),
     };
     this.glowTex = glowTex;
     this._m = new THREE.Matrix4();

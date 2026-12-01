@@ -2,9 +2,12 @@
 import * as THREE from 'three';
 import { Renderer, QUALITY } from '../render/Renderer.js';
 import { Environment } from '../render/Environment.js';
-import { createTerrainMaterial, shared } from '../render/materials.js';
+import { createTerrainMaterial, shared, makeDetailTexture } from '../render/materials.js';
 import { renderIcons } from '../render/IconRenderer.js';
-import { generateValley } from '../world/TerrainGen.js';
+import { buildDiscoveryModel } from '../render/resourceModels.js';
+import { generateRegion } from '../world/RegionGen.js';
+import { REGIONS } from '../data/regions.js';
+import { buildStructure } from '../world/Structures.js';
 import { ChunkManager } from '../world/ChunkManager.js';
 import { Props } from '../world/Props.js';
 import { Discoveries } from '../world/Discoveries.js';
@@ -15,14 +18,17 @@ import { MiningSystem } from '../mining/MiningSystem.js';
 import { Effects } from '../mining/Effects.js';
 import { Pickups } from '../mining/Pickups.js';
 import { Economy, newState } from '../economy/Economy.js';
-import { Base, bindBaseEvents } from '../base/Base.js';
+import { Base, bindBaseEvents, glowSprite } from '../base/Base.js';
 import { Workers } from '../economy/Workers.js';
+import { Research } from '../economy/Research.js';
+import { Expeditions } from '../economy/Expeditions.js';
 import { WorkerAgents } from '../base/WorkerAgents.js';
-import { Vehicle, VEHICLES } from '../player/Vehicle.js';
+import { Vehicle, VEHICLES, VEHICLE_ORDER } from '../player/Vehicle.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { RESOURCES } from '../data/resources.js';
 import { TOOLS } from '../data/tools.js';
 import { MATERIALS } from '../data/materials.js';
+import { COLLECTION } from '../data/collection.js';
 import { Audio } from '../audio/Audio.js';
 import { SaveSystem, loadSettings, saveSettings } from '../save/SaveSystem.js';
 import { UI } from '../ui/UI.js';
@@ -61,15 +67,21 @@ export class Game {
   async boot() {
     this.ui.buildMenu(false);
     this.ui.menuLoading(true);
+    makeDetailTexture();
     const env = (this.env = new Environment(this.r.renderer, this.r.scene));
     this.applyQuality();
     env.bakeEnvMap();
+    // image-based lighting for every material (buildings, vehicles, crew)
+    this.r.scene.environment = env.envMap;
+    this.r.scene.environmentIntensity = 0.55;
     env.buildMountains(80, 80);
     env.buildSnowfall(QUALITY[this.r.quality].snow);
     this.terrainMat = createTerrainMaterial(env.envMap);
     this.icons = renderIcons(this.r.renderer, env.envMap);
     this.vm = new ViewModel(this.r.vmScene);
     this.r.vmScene.environment = env.envMap;
+    this.headlamp = new THREE.PointLight(0xfff0d8, 0, 22, 1.4);
+    this.r.scene.add(this.headlamp);
     await new Promise((r) => setTimeout(r, 30));
     const saved = await this.saves.load();
     this.hasSave = !!saved;
@@ -82,50 +94,73 @@ export class Game {
     window.__game = this; // handy for debugging & automated tests
   }
 
-  buildWorld() {
+  // World state for a region: the valley keeps the legacy `state.world` slot.
+  wstate(id = this.region) {
+    if (id === 'valley') return this.state.world;
+    this.state.regions ||= {};
+    return (this.state.regions[id] ||= { carves: [], props: {}, pickups: [], places: {} });
+  }
+
+  buildWorld(regionId) {
     const t0 = performance.now();
     if (this.world) this.disposeWorld();
-    const W = (this.world = generateValley(1337));
+    this.state.unlocked ||= { valley: true };
+    const region = (this.region = regionId || (this.state.unlocked[this.state.region] ? this.state.region : 'valley') || 'valley');
+    this.state.region = region;
+    const ws = this.wstate(region);
+    const W = (this.world = generateRegion(region));
     const field = W.field;
-    MiningSystem.replay(field, this.state.world.carves);
+    MiningSystem.replay(field, ws.carves);
+    this.env.setMood(REGIONS[region].mood, { x: field.sx / 2 - 80, z: field.sz / 2 - 80 });
     const scene = this.r.scene;
     this.chunks = new ChunkManager(scene, field, this.terrainMat);
     this.chunks.buildAll();
     this.chunks.drawDistance = QUALITY[this.r.quality].draw;
-    if (!this.trees) { this.trees = this.env.buildTrees(W.trees); this.env.placeOuterForest(); }
+    if (W.trees.length) this.trees = this.env.buildTrees(W.trees);
+    if (region === 'valley') { if (!this.env.outerForest) this.env.placeOuterForest(); this.env.outerForest.visible = true; }
+    else if (this.env.outerForest) this.env.outerForest.visible = false;
     this.props = new Props(scene, this.env.envMap);
-    this.props.build(W.props, this.state.world.props);
+    this.props.build(W.props, ws.props);
+    this.structures = (W.structures || []).map((st) => { const b = buildStructure(st); scene.add(b.obj); return b; });
+    this.outpost = W.outpost ? this.buildOutpost(W.outpost) : null;
     this.effects = new Effects(scene, field, this.env.envMap);
     this.pickups = new Pickups(scene, field, this.env.envMap);
-    this.pickups.restore(this.state.world.pickups);
+    this.pickups.restore(ws.pickups);
     this.discoveries = new Discoveries(scene, field, this.state);
-    this.discoveries.build(W.buried, [
+    this.discoveries.ws = ws;
+    this.discoveries.build(W.buried, W.chamber ? [
       { id: 'chamber', x: W.chamber.x, y: W.chamber.y, z: W.chamber.z, r: W.chamber.r },
       { id: 'grotto', x: W.grotto.x, y: W.grotto.y, z: W.grotto.z, r: W.grotto.r },
-    ]);
+    ] : W.places);
     this.player = new Player(field);
-    this.base = new Base({ scene, state: this.state, economy: this.eco, effects: this.effects, base: W.base, i18n: this.i18n, audio: this.audio, onCollidersChanged: () => this.refreshColliders() });
-    this.base.build(this.r.quality === 'low' ? 0 : this.r.quality === 'medium' ? 3 : 5);
-    if (!this.baseEventsBound) { bindBaseEvents({ onUpgrade: (id, l) => this.base.onUpgrade(id, l), updateStockpile: () => this.base.updateStockpile() }); this.baseEventsBound = true; }
+    const baseC = W.base || { x: W.spawn.x, y: W.spawn.y, z: W.spawn.z, r: 0 };
+    this.base = new Base({ scene, state: this.state, economy: this.eco, effects: this.effects, base: baseC, i18n: this.i18n, audio: this.audio, onCollidersChanged: () => this.refreshColliders(), makeExhibit: (id) => buildDiscoveryModel(id) });
+    if (W.base) this.base.build(this.r.quality === 'low' ? 0 : this.r.quality === 'medium' ? 3 : 5);
+    if (!this.baseEventsBound) { bindBaseEvents({ onUpgrade: (id, l) => { if (this.region === 'valley') this.base.onUpgrade(id, l); }, updateStockpile: () => this.base.updateStockpile(), rebuildConveyors: () => this.base.rebuildConveyors(), updateMuseum: () => this.base.updateMuseum() }); this.baseEventsBound = true; }
     this.mining = new MiningSystem({
       field, chunks: this.chunks, props: this.props, effects: this.effects, pickups: this.pickups, discoveries: this.discoveries,
-      audio: this.audio, state: this.state, base: W.base,
+      audio: this.audio, state: this.state, base: baseC, wstate: ws, bonus: (k) => this.researchBonus(k),
       haptic: (ms) => { if (this.settings.haptics) haptic(ms); },
       onPropsChanged: () => this.refreshColliders(),
     });
+    this.research = new Research(this.state, this.eco);
+    this.eco.research = this.research;
+    this.expeditions = new Expeditions(this.state, this.eco, this);
     this.workers = new Workers(this.state, this.eco);
     this.workers.refreshCandidates();
-    this.agents = new WorkerAgents(scene, field, W.base, this.effects);
-    this.agents.sync(this.state.workers.list, this.eco);
+    this.agents = new WorkerAgents(scene, field, baseC, this.effects);
+    if (W.base) this.agents.sync(this.state.workers.list, this.eco);
     this.state.vehicles ||= {};
-    this.vehicle = new Vehicle(scene, field);
-    this.vehicle.onBump = () => { this.audio.play('clang'); if (this.settings.haptics) haptic(30); };
-    const vs = this.state.vehicles.snowmobile;
-    if (vs && vs.owned) { this.vehicle.place(vs.x, vs.y, vs.z, vs.yaw); this.vehicle.obj.visible = true; }
+    this.vehicles = new Map();
+    for (const type of VEHICLE_ORDER) {
+      const vs = this.state.vehicles[type];
+      if (vs && vs.owned && (vs.region || 'valley') === region) this.spawnVehicle(type, vs);
+    }
+    this.ride = null;
     this.riding = false;
     this.refreshColliders();
     const p = this.state.player;
-    if (p) this.player.setPose(p.x, p.y, p.z, p.yaw, p.pitch);
+    if (p && (p.region || 'valley') === region) this.player.setPose(p.x, p.y, p.z, p.yaw, p.pitch);
     else this.player.setPose(W.spawn.x, W.spawn.y, W.spawn.z, 0, -0.05);
     this.player.onStep = () => this.audio.play('step');
     this.vm.setTool(this.state.tool);
@@ -144,19 +179,82 @@ export class Game {
     for (const it of this.discoveries.items) { s.remove(it.model); s.remove(it.hint); }
     s.remove(this.base.group);
     s.remove(this.agents.group);
-    s.remove(this.vehicle.obj);
+    for (const v of this.vehicles.values()) s.remove(v.obj);
     for (const l of this.base.pool) s.remove(l);
+    for (const st of this.structures || []) s.remove(st.obj);
+    if (this.outpost) s.remove(this.outpost);
+    if (this.trees) { s.remove(this.trees); this.trees = null; }
+    this._treeCol = null;
+  }
+
+  buildOutpost(p) {
+    const g = new THREE.Group();
+    const canvas = new THREE.MeshStandardMaterial({ color: 0xe0772a, roughness: 0.8 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c222b, roughness: 0.7 });
+    const tent = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.2, 4), canvas);
+    tent.rotation.y = Math.PI / 4; tent.position.set(-1.8, 1.1, -0.8); tent.castShadow = true; g.add(tent);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 6), dark); pole.position.y = 1.5; g.add(pole);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xff8a20, emissiveIntensity: 3 }));
+    beacon.position.y = 3.05; g.add(beacon);
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.6), new THREE.MeshStandardMaterial({ color: 0x7a5236 })); crate.position.set(0.9, 0.3, 0.3); g.add(crate);
+    const gl = glowSprite(0xffa040, 3, 0.9); gl.position.y = 3.05; g.add(gl);
+    g.position.set(p.x, p.y, p.z);
+    this.r.scene.add(g);
+    g.userData.interact = new THREE.Vector3(p.x, p.y + 1, p.z);
+    return g;
+  }
+
+  // Travel to another region through the World Map.
+  async travel(id) {
+    if (!this.state.unlocked?.[id] || id === this.region) return;
+    this.closePanel();
+    const riding = this.ride;
+    const vs = riding ? this.state.vehicles[riding] : null;
+    if (riding) { vs.region = id; this.dismount(); }
+    await this.save(false);
+    this.ui.loading(true, this.i18n.t('map.travelling', { name: this.i18n.t('region.' + id) }));
+    await new Promise((r) => setTimeout(r, 60));
+    this.buildWorld(id);
+    const sp = this.world.spawn;
+    this.player.setPose(sp.x, sp.y, sp.z, sp.yaw || 0, -0.05);
+    if (riding && vs) { const v = this.vehicles.get(riding) || this.spawnVehicle(riding, vs); v.place(sp.x + 4, v.ground(sp.x + 4, sp.y + 3, sp.z), sp.z, 0); this.refreshColliders(); }
+    this.ui.loading(false);
+    this.ui.toast(this.i18n.t('region.' + id), 'good');
+    this.updateObjective(true);
+    this.save(false);
+  }
+
+  unlockRegion(id) {
+    const R = REGIONS[id];
+    if (!this.regionRequirementsMet(id) || !this.eco.pay(R.unlock)) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); return; }
+    this.state.unlocked[id] = Date.now();
+    this.audio.play('discover');
+    this.ui.toast(this.i18n.t('map.unlocked', { name: this.i18n.t('region.' + id) }), 'good');
+    this.ui.refreshPanel(['map']);
+    this.save(false);
+  }
+
+  regionRequirementsMet(id) {
+    const req = REGIONS[id].requires || {};
+    if (req.place && !this.state.world.places[req.place]) return false;
+    if (req.research && !(this.state.research?.done || {})[req.research]) return false;
+    if (req.workshop && this.eco.level('workshop') < req.workshop) return false;
+    return true;
   }
 
   refreshColliders() {
     if (!this.player) return;
-    this.player.colliders = [...this.props.colliders(), ...this.base.colliders(), ...this.treeColliders()];
-    if (this.vehicle) {
-      this.vehicle.colliders = this.player.colliders;
-      const vs = this.state.vehicles?.snowmobile;
-      if (vs?.owned && !this.riding) this.player.colliders = [...this.player.colliders, { cyl: true, x: this.vehicle.pos.x, z: this.vehicle.pos.z, r: 0.75, y0: this.vehicle.pos.y - 0.5, y1: this.vehicle.pos.y + 1.1 }];
+    this.player.colliders = [...this.props.colliders(), ...this.base.colliders(), ...this.treeColliders(), ...(this.structures || []).flatMap((s) => s.colliders)];
+    const statics = this.player.colliders;
+    const parked = [];
+    for (const v of this.vehicles?.values() || []) {
+      if (v.type === this.ride) continue;
+      parked.push({ cyl: true, x: v.pos.x, z: v.pos.z, r: v.radius * 0.85, y0: v.pos.y - 0.5, y1: v.pos.y + 1.5 });
     }
-    this.eco.cargoBonus = this.state.vehicles?.snowmobile?.owned ? VEHICLES.snowmobile.cargo[(this.state.vehicles.snowmobile.level || 1) - 1] : 0;
+    for (const v of this.vehicles?.values() || []) v.colliders = v.type === this.ride ? [...statics, ...parked] : statics;
+    this.player.colliders = [...statics, ...parked];
+    const act = this.state.activeVehicle && this.state.vehicles?.[this.state.activeVehicle]?.owned ? this.state.activeVehicle : VEHICLE_ORDER.find((t) => this.state.vehicles?.[t]?.owned);
+    this.eco.cargoBonus = act ? VEHICLES[act].cargo[(this.state.vehicles[act].level || 1) - 1] : 0;
   }
   treeColliders() {
     if (!this._treeCol) this._treeCol = this.world.trees.map((t) => ({ cyl: true, x: t.x, z: t.z, r: 0.25 * t.s, y0: t.y - 1, y1: t.y + 5 * t.s }));
@@ -183,6 +281,8 @@ export class Game {
       this.hasSave = true;
     } else {
       const fmt = (made) => Object.keys(made).map((k) => `${made[k]} ${this.i18n.t('res.' + k)}`).join(', ');
+      this.research.tick();
+      this.expeditions.tick();
       const crew = fmt(this.workers.catchUp());
       const list = fmt(this.eco.tickProduction());
       if (crew) setTimeout(() => this.ui.toast(this.i18n.t('wk.away', { list: crew }), 'good'), 600);
@@ -240,6 +340,22 @@ export class Game {
       this.ui.refreshPanel(['building', 'base']);
       this.save(false);
     });
+    bus.on('research', (e) => {
+      if (e.done) { this.audio.play('discover'); this.ui.toast(this.i18n.t('rs.done', { name: this.i18n.t('rs.' + e.done) }), 'good'); this.refreshColliders(); this.save(false); }
+      this.ui.refreshPanel(['building', 'map']);
+    });
+    bus.on('expeditions', (e) => {
+      for (const f of e.finished || []) {
+        this.audio.play('coins');
+        this.ui.toast(this.i18n.t('ex.back', { name: this.i18n.t('region.' + f.dest) }), 'good');
+        if (f.rewards.item) setTimeout(() => this.openPanel('discovery', { id: f.rewards.item }), 400);
+        if (f.rewards.unlocked) this.ui.toast(this.i18n.t('map.unlocked', { name: this.i18n.t('region.' + f.rewards.unlocked) }), 'good');
+      }
+      if (this.region === 'valley') this.agents.sync(this.state.workers.list, this.eco);
+      this.workers.updateBoosts();
+      this.ui.refreshPanel(['building', 'map']);
+      this.save(false);
+    });
     bus.on('revealed', () => this.ui.toast(this.i18n.t('msg.revealed'), 'good', 'revealed'));
     bus.on('firstResource', (res) => this.ui.toast(this.i18n.t('msg.first', { name: this.i18n.t('res.' + res) }), 'good'));
     bus.on('building', ({ id, level }) => {
@@ -286,44 +402,122 @@ export class Game {
     this.ui.flashToolName();
     this.audio.play('ui');
   }
-  buyVehicle() {
-    const V = VEHICLES.snowmobile;
-    const st = (this.state.vehicles.snowmobile ||= { owned: false, level: 1 });
+  // Nearest buried discovery, shown on the compass with the scanner research or the exploration crawler.
+  scanTarget() {
+    const crawler = this.ride === 'crawler';
+    if (!crawler && !this.research.unlocked('scanner')) return null;
+    const range = crawler ? 70 : 40;
+    let best = null, bd = range;
+    for (const it of this.discoveries.items) {
+      if (it.done) continue;
+      const d = Math.hypot(it.x - this.player.pos.x, it.z - this.player.pos.z);
+      if (d < bd) { bd = d; best = it; }
+    }
+    return best ? { x: best.x, z: best.z, d: bd } : null;
+  }
+
+  claimCollection(cat) {
+    const items = Object.keys(COLLECTION).filter((id) => COLLECTION[id].cat === cat);
+    if (this.state.museumClaims[cat] || !items.every((id) => this.state.collection[id]) || !this.eco.level('museum')) return;
+    const mult = BUILDINGS.museum.effect[this.eco.level('museum') - 1];
+    const reward = Math.round(items.reduce((a, id) => a + COLLECTION[id].reward, 0) * 0.5 * mult);
+    this.state.museumClaims[cat] = Date.now();
+    this.eco.earn(reward, 'collection');
+    this.audio.play('discover');
+    this.ui.toast(this.i18n.t('mu.claimed', { cat: this.i18n.t('col.' + cat), n: this.i18n.num(reward) }), 'good');
+    this.ui.refreshPanel(['building']);
+    this.save(false);
+  }
+
+  researchBonus(key) { return this.research ? this.research.bonus(key) : 0; }
+
+  spawnVehicle(type, vs) {
+    const v = new Vehicle(this.r.scene, this.world.field, type);
+    v.onBump = () => { this.audio.play('clang'); if (this.settings.haptics) haptic(30); };
+    v.place(vs.x, vs.y, vs.z, vs.yaw || 0);
+    v.obj.visible = true;
+    this.vehicles.set(type, v);
+    return v;
+  }
+
+  vehicleAvailable(type) {
+    const req = VEHICLES[type].requires;
+    for (const k in req) {
+      if (k === 'research') { if (!(this.state.research?.done || {})[req.research]) return false; }
+      else if (this.eco.level(k) < req[k]) return false;
+    }
+    return true;
+  }
+
+  // A parking spot next to the garage (or the workshop before the garage exists).
+  parkingSpot(type) {
+    const id = this.eco.level('garage') ? 'garage' : 'workshop';
+    const n = this.base.nodes[id];
+    const i = VEHICLE_ORDER.indexOf(type);
+    const side = new THREE.Vector3(Math.cos(n.rot), 0, -Math.sin(n.rot));
+    const p = n.interact.clone().addScaledVector(side, (i % 2 ? -1 : 1) * (3.5 + Math.floor(i / 2) * 3.5));
+    return p;
+  }
+
+  buyVehicle(type = 'snowmobile') {
+    const V = VEHICLES[type];
+    const st = (this.state.vehicles[type] ||= { owned: false, level: 1 });
     if (st.owned) {
       const cost = V.upgrades[st.level];
       if (!cost || !this.eco.pay(cost)) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); return; }
       st.level++;
       this.audio.play('build');
-      this.ui.toast(this.i18n.t('veh.upgraded', { lvl: st.level }), 'good');
+      this.ui.toast(this.i18n.t('veh.upgraded', { name: this.i18n.t('veh.' + type), lvl: st.level }), 'good');
     } else {
-      if (this.eco.level('workshop') < V.requires.workshop || !this.eco.pay(V.cost)) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); return; }
-      st.owned = true; st.level = 1;
-      const n = this.base.nodes.workshop;
-      const side = new THREE.Vector3(Math.cos(n.rot), 0, -Math.sin(n.rot));
-      const p = n.interact.clone().addScaledVector(side, 3.2);
-      this.vehicle.place(p.x, this.vehicle.ground(p.x, p.y + 2, p.z), p.z, n.rot);
-      this.vehicle.obj.visible = true;
+      if (this.region !== 'valley' || !this.vehicleAvailable(type) || !this.eco.pay(V.cost)) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); return; }
+      st.owned = true; st.level = 1; st.region = 'valley';
+      const p = this.parkingSpot(type);
+      Object.assign(st, { x: p.x, y: p.y + 1, z: p.z, yaw: this.base.nodes[this.eco.level('garage') ? 'garage' : 'workshop'].rot });
+      const v = this.spawnVehicle(type, st);
+      v.place(p.x, v.ground(p.x, p.y + 2, p.z), p.z, st.yaw);
+      this.state.activeVehicle = type;
       this.audio.play('build');
-      this.ui.toast(this.i18n.t('veh.bought'), 'good');
+      this.ui.toast(this.i18n.t('veh.bought', { name: this.i18n.t('veh.' + type) }), 'good');
     }
     this.refreshColliders();
     this.ui.refreshPanel(['building']);
     this.save(false);
   }
-  mount() {
-    this.riding = true;
-    this.vehicle.camYaw = 0;
-    this.input.mining = false;
+
+  // Bring a vehicle back to the garage from wherever it was left.
+  recallVehicle(type) {
+    const st = this.state.vehicles[type];
+    if (!st?.owned || this.region !== 'valley' || this.ride === type) return;
+    const p = this.parkingSpot(type);
+    let v = this.vehicles.get(type) || this.spawnVehicle(type, st);
+    v.place(p.x, v.ground(p.x, p.y + 2, p.z), p.z, this.base.nodes[this.eco.level('garage') ? 'garage' : 'workshop'].rot);
+    st.region = 'valley';
     this.refreshColliders();
-    this.vehicle.headlight.intensity = this.r.quality === 'low' ? 0 : 30;
-    this.vehicle.rider.visible = true;
+    this.ui.toast(this.i18n.t('veh.recalled', { name: this.i18n.t('veh.' + type) }), 'good');
+    this.save(false);
+  }
+
+  mount(type) {
+    const v = this.vehicles.get(type);
+    if (!v) return;
+    this.ride = type;
+    this.riding = true;
+    this.state.activeVehicle = type;
+    v.camYaw = 0;
+    this.input.mining = false;
+    v.headlight.intensity = this.r.quality === 'low' ? 0 : 40;
+    v.rider.visible = true;
+    this.refreshColliders();
   }
   dismount() {
-    const V = this.vehicle;
+    const V = this.vehicles.get(this.ride);
+    if (!V) { this.ride = null; this.riding = false; return; }
     const right = new THREE.Vector3(Math.cos(V.yaw), 0, -Math.sin(V.yaw));
-    let p = V.pos.clone().addScaledVector(right, -1.6);
-    if (this.world.field.sample(p.x, p.y + 1, p.z) > -0.3) p = V.pos.clone().addScaledVector(right, 1.6);
+    const off = V.radius + 0.8;
+    let p = V.pos.clone().addScaledVector(right, -off);
+    if (this.world.field.sample(p.x, p.y + 1, p.z) > -0.3) p = V.pos.clone().addScaledVector(right, off);
     this.player.setPose(p.x, V.ground(p.x, p.y + 2, p.z) + 0.05, p.z, V.yaw + Math.PI, -0.1);
+    this.ride = null;
     this.riding = false;
     V.v = 0;
     V.headlight.intensity = 0;
@@ -331,6 +525,23 @@ export class Game {
     this.audio.setEngine(false);
     this.refreshColliders();
   }
+
+  // Excavator bucket / drill rig: carve the ice in front of (or below) the vehicle.
+  vehicleDig(V, def) {
+    const p = V.digPoint();
+    if (this.base.inBase(p) && this.region === 'valley') return;
+    V.digging = 0.4;
+    const n = { x: -V.forward().x, y: 0.4, z: -V.forward().z };
+    const before = this.wstate().carves.length;
+    this.mining.carve(p.x, p.y, p.z, def.r, p, n, { yieldMul: def.yield * (1 + this.researchBonus('yield')) });
+    if (this.wstate().carves.length !== before) {
+      this.effects.spawnParticles(p, n, 0xdff2ff, 26, { speed: 4, size: 0.12, life: 1, gravity: 0.3, alpha: 0.6 });
+      this.effects.spawnFragments(p, n, 0xbfe6ff, 6, 0.1, 4);
+      this.audio.play('break', { mat: 'ice', size: 0.8 });
+      this.mining.addShake(0.3);
+    }
+  }
+
   hire(id) {
     const r = this.workers.hire(id);
     if (r === 'full') { this.audio.play('error'); this.ui.toast(this.i18n.t('wk.full'), 'warn'); }
@@ -377,12 +588,15 @@ export class Game {
   async save(manual) {
     if (!this.state || !this.player) return;
     const p = this.player;
-    this.state.player = { x: +p.pos.x.toFixed(2), y: +(p.pos.y + 0.05).toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), region: 'valley' };
-    this.state.world.props = this.props.serialize();
-    const vs = this.state.vehicles?.snowmobile;
-    if (vs?.owned) Object.assign(vs, { x: +this.vehicle.pos.x.toFixed(2), y: +this.vehicle.pos.y.toFixed(2), z: +this.vehicle.pos.z.toFixed(2), yaw: +this.vehicle.yaw.toFixed(3) });
+    this.state.player = { x: +p.pos.x.toFixed(2), y: +(p.pos.y + 0.05).toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), region: this.region };
+    const ws = this.wstate();
+    ws.props = this.props.serialize();
+    for (const v of this.vehicles.values()) {
+      const vs = this.state.vehicles[v.type];
+      if (vs) Object.assign(vs, { x: +v.pos.x.toFixed(2), y: +v.pos.y.toFixed(2), z: +v.pos.z.toFixed(2), yaw: +v.yaw.toFixed(3), region: this.region });
+    }
     if (this.riding) Object.assign(this.state.player, { x: this.state.player.x + 1.5, y: this.state.player.y + 0.5 });
-    this.state.world.pickups = this.pickups.serialize();
+    ws.pickups = this.pickups.serialize();
     this.lastSave = performance.now();
     const ok = await this.saves.save(this.state);
     if (ok) {
@@ -424,6 +638,7 @@ export class Game {
     if (i !== this.objective && !silent) this.audio.play('coins');
     this.objective = i;
     const W = this.world, B = W.base;
+    if (!B) { this.objTarget = null; return; }
     const bpos = (id) => ({ x: B.x + BUILDINGS[id].pos[0], z: B.z + BUILDINGS[id].pos[1] });
     const targets = { 2: bpos('sales'), 3: bpos('storage'), 4: bpos('workshop'), 5: bpos('workshop'), 6: bpos('crusher'), 7: bpos('barracks'), 8: W.entrance, 10: bpos('sales'), 11: bpos('purifier') };
     this.objTarget = targets[i] || null;
@@ -446,6 +661,10 @@ export class Game {
     this.base.update(dt, cam.position);
     this.agents.update(dt, cam.position);
     this.env.update(cam.position);
+    const mood = this.env.mood || {};
+    this.headlamp.position.copy(cam.position);
+    this.headlamp.intensity = this.playing && (mood.cave || mood.violet) ? 16 : 0;
+    for (const st of this.structures || []) if (st.obj.userData.ring) st.obj.userData.ring.rotation.z += dt * 0.3;
     this.chunks.updateVisibility(cam.position);
     this.r.vmCamera.position.set(0, 0, 0);
     this.r.renderer.info.reset();
@@ -454,7 +673,7 @@ export class Game {
 
   updateMenu(dt) {
     this.menuT += dt * 0.05;
-    const B = this.world.base;
+    const B = this.base.c;
     const cam = this.r.camera;
     const a = this.menuT + 2.2;
     cam.position.set(B.x + Math.sin(a) * 46, B.y + 15 + Math.sin(this.menuT * 2) * 2, B.z + Math.cos(a) * 46);
@@ -475,15 +694,22 @@ export class Game {
       }
       if (inp.pressed.has('inventory')) this.openPanel('inventory');
       if (inp.pressed.has('menu')) this.openPanel('pause');
+      if (inp.pressed.has('map')) this.openPanel('map');
     } else if (inp.pressed.has('menu')) this.closePanel();
     const T = TOOLS[s.tool];
     if (this.riding) {
-      const V = VEHICLES.snowmobile, lvl = s.vehicles.snowmobile.level || 1;
-      this.vehicle.update(dt, inp, V.speed[lvl - 1]);
-      this.player.pos.copy(this.vehicle.pos);
-      this.vehicle.applyCamera(this.r.camera);
-      this.audio.setEngine(true, Math.abs(this.vehicle.v) / V.speed[lvl - 1]);
+      const veh = this.vehicles.get(this.ride);
+      const D = VEHICLES[this.ride], lvl = s.vehicles[this.ride].level || 1;
+      const vmax = D.speed[lvl - 1] * (1 + this.researchBonus('vehicle'));
+      veh.update(dt, inp, vmax);
+      this.player.pos.copy(veh.pos);
+      veh.applyCamera(this.r.camera);
+      this.audio.setEngine(true, Math.abs(veh.v) / vmax);
       this.mining.target = null;
+      if (D.dig && inp.mining && !panelOpen) {
+        this._digT = (this._digT || 0) - dt;
+        if (this._digT <= 0) { this._digT = D.dig.every; this.vehicleDig(veh, D.dig); }
+      }
       if (inp.pressed.has('interact')) this.dismount();
     } else {
       this.player.update(dt, inp);
@@ -509,10 +735,19 @@ export class Game {
 
     // interaction
     let interact = null;
-    if (this.riding) interact = { id: 'vehicle', label: 'veh.exit', name: 'veh.snowmobile' };
-    else if (!panelOpen && s.vehicles?.snowmobile?.owned && this.vehicle.pos.distanceTo(this.player.pos) < 2.6) {
-      interact = { id: 'vehicle', label: 'veh.ride', name: 'veh.snowmobile' };
-      if (inp.pressed.has('interact')) { this.mount(); inp.pressed.delete('interact'); }
+    if (this.riding) interact = { id: 'vehicle', label: 'veh.exit', name: 'veh.' + this.ride, dig: !!VEHICLES[this.ride].dig };
+    else if (!panelOpen) {
+      for (const v of this.vehicles.values()) {
+        if (v.pos.distanceTo(this.player.pos) < v.radius + 1.9) {
+          interact = { id: 'vehicle', label: 'veh.ride', name: 'veh.' + v.type, type: v.type };
+          if (inp.pressed.has('interact')) { this.mount(v.type); inp.pressed.delete('interact'); }
+          break;
+        }
+      }
+      if (!interact && this.outpost && this.outpost.userData.interact.distanceTo(this.player.pos) < 3.5) {
+        interact = { id: 'outpost', label: 'map.outpost', name: 'map.outpost' };
+        if (inp.pressed.has('interact')) { this.openPanel('map'); inp.pressed.delete('interact'); }
+      }
     }
     if (!panelOpen && !this.riding && !interact) {
       let best = 9;
@@ -529,6 +764,8 @@ export class Game {
     // periodic systems
     this.prodTimer += dt;
     if (this.prodTimer > 1) {
+      this.research.tick();
+      this.expeditions.tick();
       this.workers.tick(this.prodTimer);
       this.workers.w.last = Date.now();
       this.prodTimer = 0;
@@ -552,7 +789,7 @@ export class Game {
       tinfo = this.ui.targetName(tgt);
     }
     this.ui.updateHUD(dt, {
-      yaw: this.player.yaw, pos: this.player.pos, base: this.world.base, objTarget: this.objTarget, target: tinfo,
+      yaw: this.player.yaw, pos: this.player.pos, base: this.world.base || this.world.outpost, objTarget: this.objTarget, target: tinfo, scanTarget: this.scanTarget(),
       interact, objective: this.objective, riding: this.riding, fps: this.settings.showFps ? this.fps.value : 0,
     });
   }

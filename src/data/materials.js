@@ -1,7 +1,7 @@
 // Voxel materials of the ice terrain. Each defines durability, look and yield.
 // look: albedo rgb + surface weights (ice, snow, glow, rock) consumed by the terrain shader.
 export const MAT = {
-  AIR: 0, SNOW: 1, ICE: 2, COMPACT: 3, CRYSTAL: 4, MINERAL: 5, ANCIENT: 6, ROCK: 7, BEDROCK: 8, FOUNDATION: 9,
+  AIR: 0, SNOW: 1, ICE: 2, COMPACT: 3, CRYSTAL: 4, MINERAL: 5, ANCIENT: 6, ROCK: 7, BEDROCK: 8, FOUNDATION: 9, VIOLET: 10,
 };
 
 export const MATERIALS = [
@@ -22,4 +22,6 @@ export const MATERIALS = [
     yields: [{ res: 'mineral', per: 0.25 }] },
   { id: 8, key: 'bedrock', hardness: Infinity, color: [0.12, 0.13, 0.16], w: [0, 0, 0, 1], sound: 'rock', yields: [] },
   { id: 9, key: 'foundation', hardness: Infinity, color: [0.82, 0.86, 0.92], w: [0, 0.8, 0, 0.2], sound: 'snow', yields: [] },
+  { id: 10, key: 'violet', hardness: 7.0, color: [0.55, 0.34, 0.95], w: [0.7, 0, 1, 0], sound: 'crystal',
+    yields: [{ res: 'rare_crystal', per: 0.35 }, { res: 'crystal_frag', per: 0.6 }, { res: 'gold', chance: 0.05, n: 1 }] },
 ];

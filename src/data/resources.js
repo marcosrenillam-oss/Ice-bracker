@@ -11,6 +11,8 @@ export const RESOURCES = {
   fossil_frag:  { value: 38,  shape: 'bone',    color: 0xd9c9a8, emissive: 0x000000, tier: 2 },
   ice_block:    { value: 11,  shape: 'brick',   color: 0xd5f1ff, emissive: 0x16405e, tier: 1, processed: true },
   premium_ice:  { value: 48,  shape: 'gem',     color: 0xe8fbff, emissive: 0x3aa8e8, tier: 2, processed: true },
+  compressed_ice: { value: 46, shape: 'brick', color: 0x7fc4f5, emissive: 0x0e3a66, tier: 2, processed: true },
+  crystal_component: { value: 110, shape: 'gem', color: 0x3fe0ff, emissive: 0x0aa0d8, tier: 3, processed: true },
   metal_ingot:  { value: 60,  shape: 'ingot',   color: 0xb8c0c8, emissive: 0x000000, tier: 2, processed: true, metal: true },
 };
 export const RESOURCE_ORDER = Object.keys(RESOURCES);

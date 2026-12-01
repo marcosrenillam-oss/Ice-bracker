@@ -26,6 +26,8 @@ export class Base {
     const s = this.ctx.state;
     for (const id of BUILDING_ORDER) this.placeBuilding(id, s.buildings[id] || 0, false);
     this.decor();
+    this.rebuildConveyors();
+    this.updateMuseum();
     this.setLightCount(lightCount);
     this.updateStockpile();
   }
@@ -87,8 +89,14 @@ export class Base {
     const n = this.nodes[id];
     const outLocal = n.obj.userData.output || new THREE.Vector3(0, 0.9, 2);
     const a = outLocal.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, n.rot).add(n.pos);
-    const b = this.world(B.conveyorTo[0], B.conveyorTo[1]);
+    // the belt runs to wherever this machine's output is routed (storage, sales chute or another machine)
+    const target = this.ctx.economy.link(id);
+    const tn = this.nodes[target] && this.nodes[target].level ? this.nodes[target] : this.nodes.storage;
+    if (!tn || !tn.level) return;
+    const tsize = BUILDINGS[tn === this.nodes[target] ? target : 'storage'].size;
+    const b = tn.pos.clone().add(a.clone().sub(tn.pos).setY(0).normalize().multiplyScalar(Math.max(tsize[0], tsize[1]) / 2 + 0.4));
     b.y = a.y;
+    if (a.distanceTo(b) < 0.5) return;
     const len = a.distanceTo(b);
     const mid = a.clone().add(b).multiplyScalar(0.5);
     const ang = Math.atan2(b.x - a.x, b.z - a.z);
@@ -133,7 +141,6 @@ export class Base {
     const addP = (obj, x, z, ry = 0) => { obj.position.set(x, 0, z); obj.rotation.y = ry; props.add(obj); };
     addP(crate(), -4, 15, 0.3); addP(crate(0.8), -3.2, 15.6, 0.8); addP(barrel(), 3.5, 15.2); addP(barrel(), 4.2, 14.6);
     addP(crate(), 18, 5, 0.5); addP(barrel(), -18.5, 5.5);
-    addP(fence(8), 7, 19, -0.1);
     mergeStatic(props);
     props.position.copy(this.world(0, 0));
     this.group.add(props);
@@ -154,6 +161,36 @@ export class Base {
     this.pile.frustumCulled = false;
     this.group.add(this.pile);
     void M;
+  }
+
+  // Found discoveries are exhibited on pedestals in front of the museum.
+  updateMuseum() {
+    if (this.museumGroup) { this.group.remove(this.museumGroup); this.museumGroup = null; }
+    const n = this.nodes.museum;
+    if (!n || !n.level || !this.ctx.makeExhibit) return;
+    const found = Object.keys(this.ctx.state.collection);
+    const g = new THREE.Group();
+    const M = getMats();
+    found.forEach((id, i) => {
+      const row = Math.floor(i / 8), col = i % 8;
+      const x = -3.15 + col * 0.9, z = 3.3 + row * 1.0;
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.8, 0.55), M.concrete);
+      ped.position.set(x, 0.4, z); ped.castShadow = true; g.add(ped);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.5), M.glass);
+      glass.position.set(x, 1.08, z); g.add(glass);
+      const item = this.ctx.makeExhibit(id);
+      const box = new THREE.Box3().setFromObject(item);
+      const size = box.getSize(new THREE.Vector3()).length();
+      item.scale.setScalar(0.42 / Math.max(0.2, size));
+      item.position.set(x, 1.05, z);
+      item.userData.spin = true;
+      g.add(item);
+      const gl = glowSprite(0xffd8a0, 0.9, 0.45); gl.position.set(x, 1.1, z); g.add(gl);
+    });
+    g.position.copy(n.pos);
+    g.rotation.y = n.rot;
+    this.museumGroup = g;
+    this.group.add(g);
   }
 
   updateStockpile() {
@@ -201,8 +238,12 @@ export class Base {
 
   inBase(p) { return Math.hypot(p.x - this.c.x, p.z - this.c.z) < this.c.r + 2; }
 
+  rebuildConveyors() { for (const id of PRODUCERS) if (this.nodes[id]) this.buildConveyor(id, this.nodes[id].level > 0); }
+
   onUpgrade(id, level) {
     this.placeBuilding(id, level, true);
+    this.rebuildConveyors();
+    if (id === 'museum') this.updateMuseum();
     const n = this.nodes[id];
     const fx = this.ctx.effects;
     for (let i = 0; i < 6; i++) {
@@ -250,6 +291,11 @@ export class Base {
       if (on && n.obj.userData.smoke && Math.random() < dt * 6) this.emitSmoke(n, 0x8a8f98);
     }
     this.ctx.audio?.setMachineLevel(Math.min(1, machines));
+    if (this.museumGroup) for (const o of this.museumGroup.children) if (o.userData.spin) o.rotation.y += dt * 0.6;
+    for (const id of ['generator', 'lab', 'expedition', 'great_drill', 'export_port']) {
+      const n = this.nodes[id];
+      if (n && n.level) for (const fn of n.obj.userData.anim) fn(dt, id !== 'great_drill' || st.buildings.great_drill >= 4, t);
+    }
     const cab = this.nodes.cabin;
     if (cab && cab.obj.userData.smoke && Math.random() < dt * 5) this.emitSmoke(cab, 0xc8ced8);
     const ws = this.nodes.workshop;
@@ -281,5 +327,7 @@ export class Base {
 export function bindBaseEvents(base) {
   bus.on('building', ({ id, level }) => base.onUpgrade(id, level));
   bus.on('inventory', () => base.updateStockpile());
+  bus.on('links', () => base.rebuildConveyors?.());
+  bus.on('discovered', () => setTimeout(() => base.updateMuseum?.(), 100));
 }
 export { glowSprite };

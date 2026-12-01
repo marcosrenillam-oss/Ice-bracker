@@ -1,6 +1,6 @@
 // Inventory (backpack / storage / collection), money, sales, auto-sale rules, contracts, production.
 import { RESOURCES, RESOURCE_ORDER } from '../data/resources.js';
-import { BUILDINGS, PRODUCERS } from '../data/buildings.js';
+import { BUILDINGS, PRODUCERS, POWER_USE, BASE_GRID } from '../data/buildings.js';
 import { COLLECTION } from '../data/collection.js';
 import { TOOLS } from '../data/tools.js';
 import { bus } from '../core/events.js';
@@ -20,6 +20,7 @@ export function newState() {
     tools: ['basic_pickaxe'],
     tool: 'basic_pickaxe',
     buildings: { cabin: 1, sales: 1, storage: 0, workshop: 0, crusher: 0, purifier: 0, smelter: 0, barracks: 0 },
+    region: 'valley', unlocked: { valley: true }, regions: {}, links: {}, research: { done: {}, current: null }, expeditions: { active: [], log: [], seq: 1 }, museumClaims: {},
     production: {},
     autoSell: { common_ice: { mode: 'keep', min: 0 } },
     contracts: { available: [], active: [], done: 0, nextRefresh: 0, seq: 1 },
@@ -35,7 +36,7 @@ export class Economy {
 
   // ---------------- inventory
   backpackCap() { return BUILDINGS.cabin.effect[(this.s.buildings.cabin || 1) - 1] + (this.cargoBonus || 0); }
-  storageCap() { const l = this.s.buildings.storage; return l ? BUILDINGS.storage.effect[l - 1] : 0; }
+  storageCap() { const l = this.s.buildings.storage; return l ? Math.round(BUILDINGS.storage.effect[l - 1] * (1 + this.rbonus('storage'))) : 0; }
   total(where) { let t = 0; const o = this.s[where]; for (const k in o) t += o[k]; return t; }
   count(res, where) {
     if (where) return this.s[where][res] || 0;
@@ -96,7 +97,7 @@ export class Economy {
   }
 
   // ---------------- sales
-  priceMul() { return BUILDINGS.sales.effect[(this.s.buildings.sales || 1) - 1]; }
+  priceMul() { return BUILDINGS.sales.effect[(this.s.buildings.sales || 1) - 1] * (this.level('export_port') >= BUILDINGS.export_port.levels.length ? BUILDINGS.export_port.effect[0] : 1); }
   price(res) { return Math.max(1, Math.round(RESOURCES[res].value * this.priceMul())); }
   sell(res, n, from) {
     const sold = this.remove(res, n, from);
@@ -158,7 +159,10 @@ export class Economy {
   requirementsMet(id) {
     const req = BUILDINGS[id].requires;
     if (!req) return true;
-    for (const k in req) if (this.level(k) < req[k]) return false;
+    for (const k in req) {
+      if (k === 'research') { if (!this.researchDone(req.research)) return false; }
+      else if (this.level(k) < req[k]) return false;
+    }
     return true;
   }
   upgrade(id) {
@@ -187,38 +191,81 @@ export class Economy {
   }
 
   // ---------------- production (runs while away too)
+  // ---------------- energy
+  powerSupply() {
+    const g = this.level('generator');
+    return BASE_GRID + (g ? BUILDINGS.generator.effect[g - 1] : 0) * (1 + this.rbonus('grid'));
+  }
+  powerDemand() { let d = 0; for (const id of PRODUCERS) d += (POWER_USE[id] || 0) * this.level(id); return d; }
+  powerRatio() { const d = this.powerDemand(); return d ? Math.min(1, this.powerSupply() / d) : 1; }
+  rbonus(key) { return this.research ? this.research.bonus(key) : 0; }
+  researchDone(id) { return !!this.s.research?.done?.[id]; }
+
+  // ---------------- logistics: each machine sends its output to storage, to the sales chute or to another machine
+  link(id) { return (this.s.links || {})[id] || 'storage'; }
+  linkTargets(id) {
+    const out = Object.keys(BUILDINGS[id].recipe.out)[0];
+    const t = ['storage', 'sales'];
+    for (const m of PRODUCERS) if (m !== id && this.level(m) && BUILDINGS[m].recipe.in[out]) t.push(m);
+    return t;
+  }
+  setLink(id, target) {
+    if (target !== 'storage' && !this.researchDone('in1')) return false;
+    if (!this.linkTargets(id).includes(target)) return false;
+    (this.s.links ||= {})[id] = target;
+    bus.emit('links', { id, target });
+    return true;
+  }
+
   tickProduction(now = Date.now()) {
     const made = {};
+    const ratio = this.powerRatio();
+    const speedMul = (1 + (this.machineBoost || 0) + this.rbonus('machines')) * ratio;
     for (const id of PRODUCERS) {
       const l = this.level(id);
       if (!l) continue;
       const B = BUILDINGS[id];
       const P = (this.s.production[id] ||= { progress: 0, made: 0, last: now });
+      P.buf ||= {};
       let dt = Math.min(OFFLINE_CAP, now - P.last) / 1000;
       P.last = now;
       if (dt <= 0) continue;
-      const cycle = B.effect[l - 1] / (1 + (this.machineBoost || 0));
+      const cycle = B.effect[l - 1] / Math.max(0.05, speedMul);
       P.progress += dt / cycle;
-      P.running = false;
+      const have = (r) => (P.buf[r] || 0) + (this.s.storage[r] || 0);
+      const take = (r, n) => { const fromBuf = Math.min(P.buf[r] || 0, n); P.buf[r] = (P.buf[r] || 0) - fromBuf; if (n - fromBuf > 0) this.remove(r, n - fromBuf, 'storage'); };
+      const target = this.link(id);
       while (P.progress >= 1) {
-        // need inputs in storage and room for output
         let ok = true;
-        for (const r in B.recipe.in) if ((this.s.storage[r] || 0) < B.recipe.in[r]) ok = false;
-        if (ok && this.total('storage') >= this.storageCap()) ok = false;
+        for (const r in B.recipe.in) if (have(r) < B.recipe.in[r]) ok = false;
+        if (ok && target === 'storage' && this.total('storage') >= this.storageCap()) ok = false;
         if (!ok) { P.progress = 0; break; }
-        for (const r in B.recipe.in) this.remove(r, B.recipe.in[r], 'storage');
+        for (const r in B.recipe.in) take(r, B.recipe.in[r]);
         for (const r in B.recipe.out) {
-          this.add(r, B.recipe.out[r], 'storage');
-          made[r] = (made[r] || 0) + B.recipe.out[r];
+          const n = B.recipe.out[r];
+          if (target === 'sales') this.earn(n * this.price(r), 'sale');
+          else if (target !== 'storage' && this.level(target)) { const T = this.s.production[target] ||= { progress: 0, made: 0, last: now }; T.buf ||= {}; T.buf[r] = (T.buf[r] || 0) + n; }
+          else this.add(r, n, 'storage');
+          made[r] = (made[r] || 0) + n;
         }
         P.made++;
         P.progress -= 1;
-        P.running = true;
       }
-      // still running if inputs exist for the next cycle
       let has = true;
-      for (const r in B.recipe.in) if ((this.s.storage[r] || 0) < B.recipe.in[r]) has = false;
+      for (const r in B.recipe.in) if (have(r) < B.recipe.in[r]) has = false;
       P.running = has;
+      P.power = ratio;
+    }
+    // Great Glacier Drill: passive deep extraction once the project is complete
+    if (this.level('great_drill') >= BUILDINGS.great_drill.levels.length) {
+      const G = (this.s.production.great_drill ||= { last: now, carry: {} });
+      const dt = Math.min(OFFLINE_CAP, now - (G.last || now)) / 3600000;
+      G.last = now;
+      for (const r in BUILDINGS.great_drill.output) {
+        G.carry[r] = (G.carry[r] || 0) + BUILDINGS.great_drill.output[r] * dt * ratio;
+        const n = Math.floor(G.carry[r]);
+        if (n > 0) { G.carry[r] -= n; const t = this.add(r, n, 'storage'); if (t) made[r] = (made[r] || 0) + t; }
+      }
     }
     if (Object.keys(made).length) {
       bus.emit('produced', made);

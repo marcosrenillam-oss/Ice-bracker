@@ -4,11 +4,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GradeShader } from './materials.js';
 
 export const QUALITY = {
   low: { pixelRatio: 1.0, shadows: false, shadowSize: 0, bloom: false, draw: 95, snow: 900 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, bloom: false, draw: 110, snow: 1600 },
-  high: { pixelRatio: 2.0, shadows: true, shadowSize: 2048, bloom: true, draw: 160, snow: 2600 },
+  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, bloom: false, grade: true, draw: 110, snow: 1600 },
+  high: { pixelRatio: 2.0, shadows: true, shadowSize: 2048, bloom: true, grade: true, draw: 160, snow: 2600 },
 };
 
 export class Renderer {
@@ -50,7 +52,7 @@ export class Renderer {
   setupComposer() {
     const Q = QUALITY[this.quality];
     if (this.composer) { this.composer.dispose(); this.composer = null; }
-    if (!Q.bloom) return;
+    if (!Q.bloom && !Q.grade) return;
     const c = new EffectComposer(this.renderer);
     const main = new RenderPass(this.scene, this.camera);
     const vm = new RenderPass(this.vmScene, this.vmCamera);
@@ -60,8 +62,9 @@ export class Renderer {
     this.bloom = bloom;
     c.addPass(main);
     c.addPass(vm);
-    c.addPass(bloom);
+    if (Q.bloom) c.addPass(bloom); else this.bloom = null;
     c.addPass(new OutputPass());
+    if (Q.grade) c.addPass(new ShaderPass(GradeShader));
     this.composer = c;
   }
 

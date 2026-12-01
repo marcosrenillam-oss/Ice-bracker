@@ -116,6 +116,7 @@ export class WorkerAgents {
   }
 
   sync(list, eco) {
+    list = list.filter((w) => !w.away);
     const ids = new Set(list.map((w) => w.id));
     for (const [id, a] of this.agents) if (!ids.has(id)) { this.group.remove(a.obj); this.agents.delete(id); }
     list.forEach((w, i) => {

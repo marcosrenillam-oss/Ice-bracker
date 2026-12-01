@@ -27,6 +27,126 @@ float ib_voronoiEdge(vec3 p){
 
 export const shared = {
   time: { value: 0 },
+  detail: { value: null },
+};
+
+// Tileable 3-channel height texture: R fine grain, G crack network, B soft large-scale undulation.
+export function makeDetailTexture(size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const img = g.createImageData(size, size);
+  const rnd = (x, y, s) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const vnoise = (x, y, period, s) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const P = (a, b) => rnd(((a % period) + period) % period, ((b % period) + period) % period, s);
+    return (P(xi, yi) * (1 - u) + P(xi + 1, yi) * u) * (1 - v) + (P(xi, yi + 1) * (1 - u) + P(xi + 1, yi + 1) * u) * v;
+  };
+  const fbm = (x, y, base, oct, s) => { let a = 0.5, t = 0, f = 1; for (let i = 0; i < oct; i++) { t += a * vnoise(x * f * base, y * f * base, base * f, s + i); a *= 0.5; f *= 2; } return t; };
+  // voronoi cracks
+  const N = 14, pts = [];
+  for (let i = 0; i < N * N; i++) pts.push([((i % N) + rnd(i, 1, 9)) / N, (Math.floor(i / N) + rnd(i, 2, 9)) / N]);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size;
+    let d1 = 9, d2 = 9;
+    const cx = Math.floor(u * N), cy = Math.floor(v * N);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const gx = ((cx + i) % N + N) % N, gy = ((cy + j) % N + N) % N;
+      const p = pts[gx + gy * N];
+      let dx = p[0] + (cx + i - gx) / N - u, dy = p[1] + (cy + j - gy) / N - v;
+      const d = dx * dx + dy * dy;
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    const edge = Math.min(1, (Math.sqrt(d2) - Math.sqrt(d1)) * N * 2.2);
+    const o = (x + y * size) * 4;
+    img.data[o] = fbm(u, v, 16, 4, 1) * 255;
+    img.data[o + 1] = edge * 255;
+    img.data[o + 2] = fbm(u, v, 4, 3, 5) * 255;
+    img.data[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  shared.detail.value = t;
+  return t;
+}
+
+// GLSL: triplanar sample + screen-space bump (perturbNormalArb) usable after normal_fragment_maps.
+export const GLSL_DETAIL = /* glsl */ `
+uniform sampler2D uDetail;
+vec3 ib_tri(vec3 p, vec3 n, float sc){
+  vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z + 1e-4);
+  return texture2D(uDetail, p.zy * sc).rgb * w.x + texture2D(uDetail, p.xz * sc).rgb * w.y + texture2D(uDetail, p.xy * sc).rgb * w.z;
+}
+vec3 ib_bump(vec3 nrm, float h, float scale){
+  vec3 pos = -vViewPosition;
+  vec3 dpdx = dFdx(pos), dpdy = dFdy(pos);
+  float dhx = dFdx(h), dhy = dFdy(h);
+  vec3 r1 = cross(dpdy, nrm), r2 = cross(nrm, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+  return normalize(abs(det) * nrm - grad * scale);
+}
+`;
+
+// Procedural surface detail for building materials (planks, corrugated metal, concrete, brick).
+export function applySurface(material, kind) {
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.uDetail = shared.detail;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed,1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;\n' + GLSL_DETAIL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 dt = ib_tri(vWP, vWN, ${kind === 'brick' ? '0.5' : '0.35'});
+        float pat = 1.0;
+        ${kind === 'wood' ? 'float plank = abs(fract(vWP.y * 3.2 + floor(vWP.x*0.7)*0.37) - 0.5); pat = mix(0.78, 1.0, smoothstep(0.02, 0.08, plank)) * (0.85 + 0.3 * dt.r);' : ''}
+        ${kind === 'metal' ? 'float rib = sin((abs(vWN.x) > 0.5 ? vWP.z : vWP.x) * 18.0) * 0.5 + 0.5; pat = 0.86 + 0.18 * rib; pat *= 0.9 + 0.2 * dt.b; pat *= mix(0.75, 1.0, smoothstep(0.3, 0.7, dt.g));' : ''}
+        ${kind === 'concrete' ? 'pat = 0.82 + 0.3 * dt.r; pat *= mix(0.85, 1.0, smoothstep(0.05, 0.25, dt.g));' : ''}
+        ${kind === 'brick' ? 'vec2 bp = vec2((abs(vWN.x) > 0.5 ? vWP.z : vWP.x) * 3.0, vWP.y * 6.0); bp.x += step(1.0, mod(bp.y, 2.0)) * 0.5; vec2 bf = fract(bp); float mortar = step(0.06, bf.x) * step(0.1, bf.y); pat = mix(1.4, 0.9 + 0.25 * dt.r, mortar);' : ''}
+        ${kind === 'paint' ? 'pat = 0.9 + 0.15 * dt.b; pat *= mix(0.8, 1.0, smoothstep(0.1, 0.4, dt.g));' : ''}
+        diffuseColor.rgb *= pat;
+        // snow dust settles on upward faces
+        float snowUp = smoothstep(0.55, 0.95, vWN.y) * smoothstep(0.35, 0.65, dt.b);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), snowUp * 0.7);
+      `)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = ib_bump(normal, dt.r * 0.6 + dt.g * 0.4, ${kind === 'metal' ? '0.006' : kind === 'brick' ? '0.012' : '0.009'});
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * (0.8 + 0.4 * dt.r), 0.05, 1.0);
+      `);
+  };
+  material.customProgramCacheKey = () => 'surf-' + kind;
+  material.needsUpdate = true;
+  return material;
+}
+
+// Cinematic grade: split toning (cool shadows, warm highlights), contrast, saturation, vignette, grain.
+export const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: shared.time, uStrength: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform float uTime; uniform float uStrength; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec3 col = c.rgb;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec3 shadowTint = vec3(0.92, 0.98, 1.08), highTint = vec3(1.06, 1.0, 0.94);
+      col *= mix(shadowTint, highTint, smoothstep(0.15, 0.75, l));
+      col = (col - 0.5) * 1.07 + 0.5;
+      col = mix(vec3(l), col, 1.1);
+      vec2 d = vUv - 0.5;
+      col *= 1.0 - dot(d, d) * 0.55;
+      float n = fract(sin(dot(vUv * (uTime + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
+      col += (n - 0.5) * 0.018;
+      gl_FragColor = vec4(mix(c.rgb, clamp(col, 0.0, 1.0), uStrength), c.a);
+    }`,
 };
 
 // ---------------------------------------------------------------- Terrain
@@ -40,13 +160,17 @@ export function createTerrainMaterial(envMap) {
   });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.time;
+    sh.uniforms.uDetail = shared.detail;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aMat;\nvarying vec4 vMat;\nvarying vec3 vWPos;`)
-      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvMat = aMat;\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;`);
+      .replace('#include <common>', `#include <common>\nattribute vec4 aMat;\nvarying vec4 vMat;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvMat = aMat;\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;\nvWNrm = normalize(objectNormal);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime;\nvarying vec4 vMat;\nvarying vec3 vWPos;\n${GLSL_NOISE}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime;\nvarying vec4 vMat;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\n${GLSL_NOISE}\n${GLSL_DETAIL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float iceW = vMat.x, snowW = vMat.y, glowW = vMat.z, aoW = vMat.w;
+        vec3 dFine = ib_tri(vWPos, vWNrm, 0.42);
+        vec3 dWide = ib_tri(vWPos, vWNrm, 0.09);
+        float rockW = clamp(1.0 - iceW - snowW, 0.0, 1.0);
         float nA = ib_fbm(vWPos*0.45);
         float nB = ib_vnoise(vWPos*3.1);
         // snow: soft drifts and blue shadows in crevices
@@ -59,11 +183,20 @@ export function createTerrainMaterial(envMap) {
         iceC = mix(iceC, iceC*0.45 + vec3(0.02,0.08,0.16), vein*0.55);
         float bub = step(0.93, ib_hash(floor(vWPos*9.0)));
         iceC += bub * vec3(0.25,0.35,0.4) * 0.35;
+        // micro-fractures and frosted patches from the detail texture
+        iceC = mix(iceC * 0.62, iceC, smoothstep(0.0, 0.18, dWide.g));
+        iceC = mix(iceC, iceC + vec3(0.1, 0.14, 0.16), smoothstep(0.55, 0.8, dFine.b) * 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb, iceC, iceW*(1.0-snowW));
+        diffuseColor.rgb *= mix(1.0, 0.75 + 0.45 * dFine.r, rockW);
+        diffuseColor.rgb *= mix(1.0, 0.93 + 0.1 * dFine.r, snowW);
         diffuseColor.rgb *= aoW * mix(1.0, aoW, iceW);
       `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(mix(0.92, 0.16, iceW), 0.8, snowW) + nB*0.1;
+        roughnessFactor = mix(mix(0.92, 0.16, iceW), 0.8, snowW) + nB*0.1 + (dWide.g < 0.12 ? 0.25 : 0.0) * iceW;
+      `)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float hgt = snowW * (dFine.r * 0.7 + dWide.b * 0.6) + iceW * (1.0 - snowW) * (dWide.g * 0.8 + dFine.r * 0.25) + rockW * (dFine.r * 1.2 + dWide.g * 0.6);
+        normal = ib_bump(normal, hgt, 0.012 + rockW * 0.02);
       `)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 vdir = normalize(vViewPosition);
@@ -80,7 +213,7 @@ export function createTerrainMaterial(envMap) {
         totalEmissiveRadiance += vec3(1.0,0.98,0.95) * sp * snowW * 1.1;
       `);
   };
-  m.customProgramCacheKey = () => 'terrain-v3';
+  m.customProgramCacheKey = () => 'terrain-v4';
   return m;
 }
 

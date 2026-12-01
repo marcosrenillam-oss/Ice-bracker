@@ -175,6 +175,65 @@ export function buildDiscoveryModel(id) {
       g.rotation.set(-0.3, 0.4, 0.2);
       break;
     }
+
+    case 'crystal_heart': case 'luminous_geode': case 'singing_ice': case 'blue_ice_core': {
+      const col = { crystal_heart: [0xff5fa8, 0xd0206a], luminous_geode: [0x7fffd0, 0x20c090], singing_ice: [0xb090ff, 0x6040e0], blue_ice_core: [0x3a8fe0, 0x1050a0] }[id];
+      const core = new THREE.Mesh(id === 'blue_ice_core' ? new THREE.CylinderGeometry(0.1, 0.1, 0.7, 10) : new THREE.OctahedronGeometry(0.2, id === 'luminous_geode' ? 1 : 0),
+        new THREE.MeshStandardMaterial({ color: col[0], emissive: col[1], emissiveIntensity: 1.6, roughness: 0.05, transparent: true, opacity: 0.9, flatShading: true }));
+      if (id === 'crystal_heart') core.scale.set(1, 1.4, 1);
+      if (id === 'blue_ice_core') core.rotation.z = 0.5;
+      g.add(core);
+      for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 4), glass); b.position.set((Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.25); g.add(b); }
+      break;
+    }
+    case 'miner_helmet': {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), brass); g.add(h);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.02, 16), brass); g.add(brim);
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 10), new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffc060, emissiveIntensity: 1 }));
+      lamp.rotation.x = Math.PI / 2; lamp.position.set(0, 0.12, 0.2); g.add(lamp);
+      break;
+    }
+    case 'sabertooth_skull': {
+      const sk = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), bone); sk.scale.set(1, 0.8, 1.3); g.add(sk);
+      for (const s2 of [-1, 1]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.38, 6), bone); f.position.set(s2 * 0.09, -0.24, 0.2); f.rotation.x = Math.PI + 0.2; g.add(f); }
+      for (const s2 of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), dark); e.position.set(s2 * 0.1, 0.05, 0.22); g.add(e); }
+      break;
+    }
+    case 'ancient_seed': {
+      const sd = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.8 })); sd.scale.set(1, 1.5, 1); g.add(sd);
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.2, 6), new THREE.MeshStandardMaterial({ color: 0x5fd18a, emissive: 0x1a6a30 })); sp.position.y = 0.25; g.add(sp);
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.4), glass));
+      break;
+    }
+    case 'expedition_flag': {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 6), dark); g.add(pole);
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.01), new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.8 })); fl.position.set(0.2, 0.3, 0); g.add(fl);
+      break;
+    }
+    case 'brass_gear': {
+      const gear = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 6, 12), brass); g.add(gear);
+      for (let i = 0; i < 10; i++) { const tth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.06), brass); const a = (i / 10) * Math.PI * 2; tth.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0); tth.rotation.z = a; g.add(tth); }
+      break;
+    }
+    case 'station_logbook': {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.44), new THREE.MeshStandardMaterial({ color: 0x5a2a1a, roughness: 0.8 })); g.add(b);
+      const pg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.42), new THREE.MeshStandardMaterial({ color: 0xefe6cf })); pg.position.y = 0.005; pg.position.x = 0.01; g.add(pg);
+      g.rotation.set(0.5, 0.3, 0);
+      break;
+    }
+    case 'meteor_iron': {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 1), new THREE.MeshStandardMaterial({ color: 0x4a4440, metalness: 0.9, roughness: 0.35, emissive: 0x401808, flatShading: true })); g.add(m);
+      break;
+    }
+    case 'abyss_glyph': case 'core_fragment': {
+      const glyphMat = new THREE.MeshStandardMaterial({ color: 0xc8a0ff, emissive: 0x9a50ff, emissiveIntensity: 2.2 });
+      const body = new THREE.Mesh(id === 'abyss_glyph' ? new THREE.BoxGeometry(0.5, 0.5, 0.06) : new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: 0x14101e, metalness: 0.9, roughness: 0.2, flatShading: true }));
+      g.add(body);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(id === 'abyss_glyph' ? 0.15 : 0.3, 0.012, 6, 28), glyphMat);
+      ring.position.z = id === 'abyss_glyph' ? 0.035 : 0; g.add(ring);
+      if (id === 'core_fragment') { const r2 = ring.clone(); r2.rotation.x = Math.PI / 2; g.add(r2); }
+      break;
+    }
     default:
       g.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), brass));
   }

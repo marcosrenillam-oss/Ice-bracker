@@ -300,5 +300,24 @@ export class Environment {
       m4.compose(p, q, s); inst.setMatrixAt(i, m4);
     });
     this.scene.add(inst);
+    this.outerForest = inst;
+  }
+
+  // Per-region atmosphere: fog, light levels, sky visibility.
+  setMood(mood, offset = { x: 0, z: 0 }) {
+    const fog = new THREE.Color(mood.fog);
+    this.scene.fog.color.copy(fog);
+    this.scene.fog.density = mood.density;
+    this.scene.background = fog.clone();
+    this.skyUniforms.uFog.value.copy(fog);
+    this.skyUniforms.uAurora.value = mood.violet ? 1.6 : 1;
+    this.sky.visible = mood.sky;
+    this.hemi.intensity = mood.hemi;
+    this.hemi.color.set(mood.violet ? 0xb49cff : 0x9cc0ff);
+    this.sun.intensity = mood.sun;
+    this.fill.intensity = mood.cave ? 0.15 : 0.5;
+    if (this.mountains) { this.mountains.visible = !mood.cave; this.mountains.position.set(offset.x, 0, offset.z); }
+    if (this.snow) this.snow.visible = !mood.cave;
+    this.mood = mood;
   }
 }

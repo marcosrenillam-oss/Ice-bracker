@@ -85,6 +85,7 @@ export class Workers {
   updateBoosts() {
     let haul = 0, machines = 0;
     for (const w of this.w.list) {
+      if (w.away) continue;
       if (w.job === 'transporter') haul += JOBS.transporter.value * this.productivity(w);
       if (w.job === 'technician') machines += JOBS.technician.value * this.productivity(w);
     }
@@ -97,7 +98,7 @@ export class Workers {
     const out = {};
     for (const w of this.w.list) {
       const J = JOBS[w.job];
-      if (!J.out) continue;
+      if (!J.out || w.away) continue;
       for (const r in J.out) out[r] = (out[r] || 0) + J.out[r] * this.productivity(w) * (1 + this.haul);
     }
     return out;
@@ -111,6 +112,7 @@ export class Workers {
     const carry = this.w.carry;
     const room = () => this.eco.storageCap() - this.eco.total('storage');
     for (const w of this.w.list) {
+      if (w.away) continue;
       const J = JOBS[w.job];
       const p = this.productivity(w);
       if (room() <= 0) break;

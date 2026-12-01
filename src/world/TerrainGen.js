@@ -5,7 +5,7 @@ import { MAT } from '../data/materials.js';
 
 export const VALLEY = {
   sx: 160, sy: 64, sz: 160,
-  base: { x: 80, z: 82, y: 26.4, r: 21 },
+  base: { x: 80, z: 82, y: 26.4, r: 30 },
   lake: { x: 120, z: 46, r: 17, y: 22.3 },
 };
 
@@ -191,7 +191,7 @@ export function generateValley(seed = 1337) {
   };
   bury('mammoth_tusk', 36, 70, 3.2);
   bury('ammonite', 58, 112, 2.4);
-  bury('expedition_compass', 104, 84, 1.8);
+  bury('expedition_compass', 114, 98, 1.8);
   bury('violet_geode', chamber.x + chamber.r + 0.9, chamber.z - 1.5, 0, chamber.y + 1.2);
   bury('ten_thousand_ice', grotto.x - grotto.r - 0.8, grotto.z + 1, 0, grotto.y + 0.5);
   bury('frozen_beetle', 122, 104, 2.2);

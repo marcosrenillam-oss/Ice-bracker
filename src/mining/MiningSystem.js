@@ -23,7 +23,13 @@ export class MiningSystem {
     this.slots = [];
   }
 
-  tool() { return TOOLS[this.ctx.state.tool]; }
+  tool() {
+    const T = TOOLS[this.ctx.state.tool];
+    const pb = this.ctx.bonus ? this.ctx.bonus('power') : 0, yb = this.ctx.bonus ? this.ctx.bonus('yield') : 0;
+    if (!pb && !yb) return T;
+    if (!this._tc || this._tc.src !== T || this._tc.pb !== pb || this._tc.yb !== yb) this._tc = { src: T, pb, yb, t: { ...T, power: T.power * (1 + pb), yieldMul: T.yieldMul * (1 + yb) } };
+    return this._tc.t;
+  }
 
   // Find what the crosshair points at.
   aim(camera) {
@@ -144,7 +150,7 @@ export class MiningSystem {
     removed.fill(0);
     const dirty = field.carve(x, y, z, r, removed);
     if (!dirty.length) return 0;
-    state.world.carves.push([+x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +r.toFixed(2)]);
+    (this.ctx.wstate || state.world).carves.push([+x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +r.toFixed(2)]);
     chunks.markDirty(dirty);
     chunks.flush(12);
     let total = 0;

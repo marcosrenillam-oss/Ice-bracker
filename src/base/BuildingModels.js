@@ -1,7 +1,7 @@
 // Procedural models for the base: buildings, machines, plots, lamps, decor. Front of each model faces +Z.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeGlowTexture } from '../render/materials.js';
+import { makeGlowTexture, applySurface } from '../render/materials.js';
 
 const M = {};
 function mats() {
@@ -10,7 +10,7 @@ function mats() {
   Object.assign(M, {
     ready: true,
     wood: s(0x4b3122, 0.85), woodL: s(0x7a5236, 0.8), logEnd: s(0x9a7450, 0.8),
-    navy: s(0x24344d, 0.6, 0.4), steel: s(0x6c7684, 0.45, 0.7), dark: s(0x1c222b, 0.6, 0.5),
+    navy: s(0x2b3f5e, 0.55, 0.15), steel: s(0x7a8594, 0.4, 0.55), dark: s(0x262c36, 0.6, 0.2),
     orange: s(0xe0772a, 0.55, 0.3), yellow: s(0xf0b030, 0.5, 0.2), concrete: s(0x8b939f, 0.9),
     snow: s(0xf2f6ff, 0.9), stone: s(0x5b5f66, 0.95), brick: s(0x5a3a32, 0.9),
     win: s(0xffc27a, 0.4, 0, { emissive: 0xff9a3c, emissiveIntensity: 1.6 }),
@@ -22,6 +22,7 @@ function mats() {
     lava: s(0xffa040, 0.5, 0, { emissive: 0xff6010, emissiveIntensity: 3.2 }),
   });
   M.glowTex = makeGlowTexture(128);
+  for (const [k, kind] of [['wood', 'wood'], ['woodL', 'wood'], ['navy', 'metal'], ['steel', 'metal'], ['dark', 'metal'], ['concrete', 'concrete'], ['stone', 'concrete'], ['brick', 'brick'], ['orange', 'paint'], ['yellow', 'paint']]) applySurface(M[k], kind);
   return M;
 }
 
@@ -95,6 +96,16 @@ export function buildModel(id, level = 1) {
     case 'purifier': purifier(g, level); break;
     case 'smelter': smelter(g, level); break;
     case 'barracks': barracks(g, level); break;
+    case 'generator': generator(g, level); break;
+    case 'sorter': sorter(g, level); break;
+    case 'compactor': compactor(g, level); break;
+    case 'separator': separator(g, level); break;
+    case 'lab': lab(g, level); break;
+    case 'garage': garage(g, level); break;
+    case 'expedition': expedition(g, level); break;
+    case 'museum': museum(g, level); break;
+    case 'great_drill': greatDrill(g, level); break;
+    case 'export_port': exportPort(g, level); break;
     default: box(g, 3, 3, 3, M.concrete, 0, 1.5, 0);
   }
   return mergeStatic(g);
@@ -365,6 +376,189 @@ function barracks(g, level) {
   const gl = glowSprite(0xffa040, 2.2, 0.8); gl.position.set(1.4, 2.5, D / 2 + 0.6); g.add(gl);
   g.userData.lights.push({ pos: new THREE.Vector3(1.4, 2.4, D / 2 + 1.2), color: 0xffa050, intensity: 7, dist: 10 });
   g.userData.smoke = new THREE.Vector3(2.2, H + 1.6, -1);
+}
+
+function signFor(g, text, y, z = 0, scale = 2.2) { const sg = textSprite([text], { scale, height: 110 }); sg.position.set(0, y, z); g.add(sg); }
+function lightAt(g, x, y, z, color = 0xffa050, intensity = 7) {
+  const gl = glowSprite(color, 2.2, 0.8); gl.position.set(x, y, z); g.add(gl);
+  g.userData.lights.push({ pos: new THREE.Vector3(x, y, z + 0.6), color, intensity, dist: 10 });
+}
+
+function generator(g, level) {
+  box(g, 5.4, 0.25, 4.4, M.concrete, 0, 0.12, 0);
+  box(g, 3.2, 2.4, 2.6, M.navy, -0.8, 1.45, -0.3);
+  snowCap(g, 3.3, 2.7, -0.8, 2.72, -0.3);
+  cyl(g, 0.35, 0.45, 4.2, M.steel, 1.4, 2.2, -0.9, 10);
+  g.userData.smoke = new THREE.Vector3(1.4, 4.5, -0.9);
+  // transformer with coils
+  box(g, 1.2, 1.4, 1.2, M.dark, 1.6, 0.95, 1.0);
+  for (let i = 0; i < 3; i++) { const c = cyl(g, 0.09, 0.09, 0.7, M.winCold, 1.25 + i * 0.35, 2.0, 1.0, 8); c.castShadow = false; }
+  // turbine fans on the roof
+  const fans = [];
+  for (const x of [-1.6, 0.0]) {
+    cyl(g, 0.55, 0.55, 0.2, M.dark, x, 2.85, -0.3, 14);
+    const f = box(g, 1.0, 0.04, 0.15, M.steel, x, 3.0, -0.3); f.userData.dynamic = true; fans.push(f);
+  }
+  g.userData.anim.push((dt, on) => fans.forEach((f) => { f.rotation.y += dt * 12; }));
+  lightAt(g, -0.8, 2.2, 1.0, 0x6fd0ff, 6);
+  signFor(g, `CENTRAL ELÉCTRICA · POWER  ${'I'.repeat(level)}`, 4.8, 0.5);
+}
+
+function sorter(g, level) {
+  box(g, 4.2, 0.2, 4.2, M.concrete, 0, 0.1, 0);
+  for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) box(g, 0.18, 2.0, 0.18, M.steel, x, 1.1, z);
+  const drum = cyl(g, 0.9, 0.9, 2.6, M.orange, 0, 2.2, 0, 14, 0, Math.PI / 2); drum.userData.dynamic = true;
+  for (let i = 0; i < 6; i++) { const r = cyl(g, 0.92, 0.92, 0.06, M.dark, -1.0 + i * 0.4, 2.2, 0, 14, 0, Math.PI / 2); r.userData.dynamic = true; r.userData.drum = true; }
+  box(g, 3.4, 0.1, 0.8, M.belt, 0, 1.0, 1.4);
+  box(g, 0.8, 0.6, 0.8, M.navy, 1.6, 0.4, -1.6);
+  g.userData.anim.push((dt, on) => { if (on) { drum.rotation.x += dt * 3; } });
+  g.userData.output = new THREE.Vector3(0, 0.9, 2.0);
+  lightAt(g, 0, 1.6, 1.8);
+  signFor(g, `CLASIFICADORA  ${'I'.repeat(level)}`, 4.0);
+}
+
+function compactor(g, level) {
+  box(g, 4.2, 0.2, 4.2, M.concrete, 0, 0.1, 0);
+  box(g, 3.0, 0.8, 2.6, M.dark, 0, 0.6, 0);
+  for (const x of [-1.2, 1.2]) box(g, 0.35, 3.6, 0.35, M.orange, x, 2.6, 0);
+  box(g, 3.0, 0.5, 0.8, M.orange, 0, 4.4, 0);
+  const piston = box(g, 1.6, 0.5, 1.6, M.steel, 0, 3.2, 0); piston.userData.dynamic = true;
+  const rod = cyl(g, 0.15, 0.15, 1.2, M.steel, 0, 3.9, 0, 8); rod.userData.dynamic = true;
+  const block = box(g, 1.1, 0.4, 1.1, new THREE.MeshStandardMaterial({ color: 0x7fc4f5, roughness: 0.1, emissive: 0x0e3a66 }), 0, 1.2, 0); block.userData.dynamic = true;
+  g.userData.anim.push((dt, on, t) => {
+    const k = on ? Math.max(0, Math.sin(t * 2.4)) : 0;
+    piston.position.y = 3.2 - k * 1.5; rod.position.y = 3.9 - k * 1.5; rod.scale.y = 1 + k * 1.2;
+    block.scale.y = 1 - k * 0.45; block.visible = on;
+  });
+  g.userData.output = new THREE.Vector3(0, 0.9, 2.0);
+  lightAt(g, 0, 2, 1.6);
+  signFor(g, `PRENSA · COMPACTOR  ${'I'.repeat(level)}`, 5.4);
+}
+
+function separator(g, level) {
+  box(g, 4.4, 0.2, 4.4, M.concrete, 0, 0.1, 0);
+  cyl(g, 1.4, 1.6, 0.8, M.navy, 0, 0.6, 0, 18);
+  const spin = new THREE.Group(); spin.position.y = 1.0; spin.userData.dynamic = true; g.add(spin);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 2.0, 16), M.glass); core.position.y = 1.0; spin.add(core);
+  const glowCore = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.8, 12), M.fluid); glowCore.position.y = 1.0; spin.add(glowCore);
+  for (let i = 0; i < 4; i++) { const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.8, 0.9), M.steel); fin.position.set(0, 1.0, 0); fin.rotation.y = i * Math.PI / 4; spin.add(fin); }
+  cyl(g, 1.2, 1.2, 0.3, M.orange, 0, 3.15, 0, 18);
+  cyl(g, 0.1, 0.1, 2.2, M.steel, 1.5, 2.0, 0, 8, 0, 0.4);
+  g.userData.anim.push((dt, on) => { spin.rotation.y += dt * (on ? 9 : 0.4); });
+  g.userData.output = new THREE.Vector3(0, 0.9, 2.0);
+  lightAt(g, 0, 2.2, 1.6, 0x5fd8ff, 6);
+  signFor(g, `SEPARADORA  ${'I'.repeat(level)}`, 4.4);
+}
+
+function lab(g, level) {
+  box(g, 6.4, 0.25, 5.4, M.concrete, 0, 0.12, 0);
+  box(g, 5.6, 2.6, 4.4, M.steel, 0, 1.55, 0);
+  for (let i = 0; i < 4; i++) box(g, 0.9, 0.7, 0.06, M.winCold, -2.1 + i * 1.4, 1.9, 2.23);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.8, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.navy);
+  dome.position.set(-0.8, 2.85, -0.4); dome.castShadow = true; g.add(dome);
+  const snowDome = new THREE.Mesh(new THREE.SphereGeometry(1.83, 18, 6, 0, Math.PI * 2, 0, Math.PI / 5), M.snow);
+  snowDome.position.copy(dome.position); g.add(snowDome);
+  const slit = box(g, 0.4, 1.4, 0.2, M.winCold, -0.8, 3.6, 1.2, -0.7, 0, 0);
+  slit.castShadow = false;
+  cyl(g, 0.04, 0.04, 3.4, M.steel, 2.2, 4.3, -1.4, 6);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 6, 0, Math.PI * 2, 0, Math.PI / 3), M.steel);
+  dish.position.set(2.2, 6.0, -1.4); dish.rotation.x = -1.0; dish.userData.dynamic = true; g.add(dish);
+  g.userData.anim.push((dt) => { dish.rotation.z += dt * 0.4; });
+  lightAt(g, 0, 2.6, 2.4, 0x6fd0ff, 6);
+  signFor(g, `LABORATORIO · LAB  ${'I'.repeat(level)}`, 5.2, 0.6);
+}
+
+function garage(g, level) {
+  box(g, 8.4, 0.25, 7.6, M.concrete, 0, 0.12, 0.6);
+  box(g, 7.8, 3.6, 5.8, M.navy, 0, 2.05, 0);
+  box(g, 8.2, 0.3, 6.2, M.dark, 0, 4.0, 0);
+  snowCap(g, 8.1, 6.1, 0, 4.2, 0);
+  for (const x of [-2, 2]) {
+    box(g, 3.2, 2.9, 0.1, M.dark, x, 1.7, 2.92);
+    for (let i = 0; i < 8; i++) box(g, 3.1, 0.05, 0.12, M.steel, x, 0.5 + i * 0.34, 2.97);
+    box(g, 3.4, 0.25, 0.2, M.orange, x, 3.3, 2.98);
+  }
+  for (const x of [-3.9, 3.9]) for (let i = 0; i < 5; i++) box(g, 0.2, 0.35, 0.12, i % 2 ? M.dark : M.yellow, x, 0.45 + i * 0.6, 2.98);
+  lightAt(g, -2, 3.7, 3.1); lightAt(g, 2, 3.7, 3.1);
+  signFor(g, `GARAJE · GARAGE  ${'I'.repeat(level)}`, 5.2, 2.8, 2.6);
+}
+
+function expedition(g, level) {
+  box(g, 6.4, 0.25, 5.4, M.concrete, 0, 0.12, 0);
+  // insulated dome tent
+  const tent = new THREE.Mesh(new THREE.SphereGeometry(2.3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.orange);
+  tent.scale.set(1.3, 1, 1); tent.position.set(-0.6, 0.25, -0.4); tent.castShadow = true; g.add(tent);
+  box(g, 1.2, 1.6, 0.1, M.dark, -0.6, 1.0, 1.85);
+  // radio mast and map board
+  cyl(g, 0.06, 0.08, 6, M.steel, 2.3, 3.2, -1.6, 6);
+  const tip = box(g, 0.2, 0.2, 0.2, M.red, 2.3, 6.3, -1.6); tip.userData.dynamic = true;
+  box(g, 1.8, 1.2, 0.1, M.woodL, 2.0, 1.4, 1.6);
+  box(g, 1.6, 1.0, 0.02, new THREE.MeshStandardMaterial({ color: 0xd8e6f0 }), 2.0, 1.4, 1.66);
+  for (let i = 0; i < 3; i++) { box(g, 0.04, 1.6, 0.04, M.dark, -2.8 + i * 0.5, 0.95, 2.2); box(g, 0.4, 0.25, 0.02, [M.orange, M.winCold, M.yellow][i], -2.6 + i * 0.5, 1.6, 2.2); }
+  for (let i = 0; i < 3; i++) box(g, 0.7, 0.5, 0.5, M.woodL, 2.6, 0.5 + i * 0.5, 0.3, 0, i * 0.3, 0);
+  g.userData.anim.push((dt, on, t) => { tip.visible = Math.sin(t * 4) > 0; });
+  lightAt(g, -0.6, 2.2, 2.0);
+  signFor(g, `EXPEDICIONES  ${'I'.repeat(level)}`, 4.2, 0.8);
+}
+
+function museum(g, level) {
+  box(g, 7.6, 0.4, 5.8, M.stone, 0, 0.2, 0);
+  box(g, 7.0, 0.3, 5.2, M.concrete, 0, 0.5, 0);
+  box(g, 6.6, 3.0, 3.2, M.concrete, 0, 2.15, -1.0);
+  for (let i = 0; i < 6; i++) cyl(g, 0.18, 0.2, 3.0, M.snow, -2.8 + i * 1.12, 2.15, 1.2, 10);
+  box(g, 7.2, 0.4, 5.0, M.navy, 0, 3.85, -0.1);
+  const tri = new THREE.Shape(); tri.moveTo(-3.6, 0); tri.lineTo(3.6, 0); tri.lineTo(0, 1.2); tri.closePath();
+  const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.3, bevelEnabled: false }), M.concrete);
+  ped.position.set(0, 4.05, 2.1); ped.castShadow = true; g.add(ped);
+  box(g, 2.0, 2.4, 0.1, M.win, 0, 1.8, 0.62);
+  lightAt(g, 0, 3.2, 1.6, 0xffd090, 8);
+  signFor(g, `MUSEO DE DESCUBRIMIENTOS`, 5.8, 1.5, 2.6);
+  g.userData.display = { x0: -3.2, z: 3.4, step: 0.9 };
+}
+
+function greatDrill(g, level) {
+  box(g, 7.4, 0.4, 7.4, M.concrete, 0, 0.2, 0);
+  if (level === 0) return;
+  // stage 1: reinforced drilling pad + pumps
+  box(g, 6.0, 0.6, 6.0, M.dark, 0, 0.7, 0);
+  for (const [x, z] of [[-2.5, -2.5], [2.5, -2.5], [2.5, 2.5], [-2.5, 2.5]]) cyl(g, 0.45, 0.5, 1.4, M.orange, x, 1.4, z, 10);
+  if (level >= 2) { // stage 2: tower frame
+    for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]]) box(g, 0.3, 12, 0.3, M.orange, x * 0.8, 7, z * 0.8, -z * 0.02, 0, x * 0.02);
+    for (let i = 0; i < 6; i++) { const y = 2 + i * 2; for (const r of [0, Math.PI / 2]) box(g, 2.6, 0.12, 0.12, M.steel, 0, y, 0, 0, r, 0).position.set(Math.sin(r) * 1.28, y, Math.cos(r) * 1.28); }
+  }
+  if (level >= 3) { // stage 3: drill string and head
+    const bit = new THREE.Group(); bit.userData.dynamic = true; g.add(bit);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 12, 10), M.steel); shaft.position.y = 6; bit.add(shaft);
+    for (let i = 0; i < 10; i++) { const fl = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.25), M.steel); fl.position.y = 1 + i * 1.1; fl.rotation.y = i * 0.7; bit.add(fl); }
+    g.userData.anim.push((dt, on) => { bit.rotation.y += dt * (on ? 3 : 0.6); });
+    box(g, 3.2, 1.4, 3.2, M.navy, 0, 13.4, 0);
+  }
+  if (level >= 4) { // stage 4: crown, cables, glow
+    box(g, 4.2, 0.3, 0.6, M.orange, 1.2, 14.3, 0);
+    const g2 = glowSprite(0x6fd8ff, 10, 0.5); g2.position.set(0, 1.5, 0); g.add(g2);
+    const top = box(g, 0.3, 0.3, 0.3, M.red, 0, 14.5, 0); top.userData.dynamic = true;
+    g.userData.lights.push({ pos: new THREE.Vector3(0, 3, 3), color: 0x6fd8ff, intensity: 14, dist: 16 });
+  }
+  signFor(g, `GRAN PERFORADORA  ${level}/4`, level >= 3 ? 16 : 3.2, 0, 2.6);
+}
+
+function exportPort(g, level) {
+  box(g, 7.4, 0.3, 5.4, M.concrete, 0, 0.15, 0);
+  if (level === 0) return;
+  box(g, 7.0, 1.0, 3.0, M.dark, 0, 0.8, -0.8); // loading dock
+  for (let i = 0; i < 4; i++) box(g, 0.8, 0.6, 0.12, M.yellow, -2.6 + i * 1.7, 1.0, 0.72);
+  if (level >= 2) { // gantry crane
+    for (const x of [-3, 3]) box(g, 0.35, 7, 0.35, M.orange, x, 3.8, -0.8);
+    box(g, 6.8, 0.5, 0.5, M.orange, 0, 7.3, -0.8);
+    const trolley = box(g, 0.9, 0.6, 0.9, M.navy, 0, 6.8, -0.8); trolley.userData.dynamic = true;
+    g.userData.anim.push((dt, on, t) => { trolley.position.x = Math.sin(t * 0.4) * 2.5; });
+  }
+  if (level >= 3) { // container stacks ready to ship
+    const cols = [M.orange, M.navy, M.red, M.winCold, M.yellow];
+    for (let i = 0; i < 8; i++) box(g, 2.2, 1.0, 1.0, cols[i % cols.length], -2.4 + (i % 3) * 2.4, 1.8 + Math.floor(i / 3) * 1.0, -1.9).castShadow = true;
+    lightAt(g, 0, 7.6, 0.2, 0xffa050, 10);
+  }
+  signFor(g, `PUERTO DE EXPORTACIÓN  ${level}/3`, level >= 2 ? 9 : 3, 0.5, 2.6);
 }
 
 // ------------------------------------------------------------------ plot

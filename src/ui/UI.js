@@ -2,11 +2,14 @@
 import { ICON } from './icons.js';
 import { RESOURCES, RESOURCE_ORDER } from '../data/resources.js';
 import { TOOLS, TOOL_ORDER } from '../data/tools.js';
-import { BUILDINGS, BUILDING_ORDER, PRODUCERS } from '../data/buildings.js';
+import { BUILDINGS, BUILDING_ORDER, PRODUCERS, POWER_USE } from '../data/buildings.js';
 import { COLLECTION, COLLECTION_CATEGORIES, RARITY_COLOR } from '../data/collection.js';
 import { MATERIALS } from '../data/materials.js';
 import { JOBS, JOB_ORDER, XP_PER_LEVEL, MAX_LEVEL } from '../data/workers.js';
-import { VEHICLES } from '../player/Vehicle.js';
+import { VEHICLES, VEHICLE_ORDER } from '../player/Vehicle.js';
+import { RESEARCH, BRANCHES } from '../data/research.js';
+import { MISSION_ORDER } from '../economy/Expeditions.js';
+import { REGIONS, REGION_ORDER } from '../data/regions.js';
 import { bus } from '../core/events.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -75,6 +78,12 @@ export class UI {
     });
     this.root.appendChild(el);
   }
+  loading(on, text = '') {
+    let el = $('#loading');
+    if (!el) { el = h('<div id="loading"><div class="menu-loading"><span class="txt"></span><div class="bar"><i></i></div></div></div>'); this.root.appendChild(el); }
+    el.querySelector('.txt').textContent = text;
+    el.classList.toggle('on', on);
+  }
   hideMenu() { $('#menu')?.classList.add('hidden'); }
   showMenu(hasSave) { this.buildMenu(hasSave); }
   menuLoading(on) {
@@ -98,6 +107,7 @@ export class UI {
       <div class="objective"><div class="h">${t('obj.title')}</div><div class="t"></div><div class="s"></div></div>
       <div class="compass"><div class="strip"></div><div class="center"></div></div>
       <div class="top-right">
+        <button class="icon-btn" data-act="map" aria-label="${t('map.title')}">${ICON.mapi}</button>
         <button class="icon-btn" data-act="inventory" aria-label="${t('pause.inventory')}">${ICON.bag}</button>
         <button class="icon-btn" data-act="menu" aria-label="${t('pause.title')}">${ICON.menu}</button>
       </div>
@@ -145,6 +155,7 @@ export class UI {
       const a = e.target.closest('[data-act]')?.dataset.act;
       if (a === 'inventory') this.g.openPanel('inventory');
       if (a === 'menu') this.g.openPanel('pause');
+      if (a === 'map') this.g.openPanel('map');
     });
     $('.top-right', el).addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     this.hud.toolbar.addEventListener('click', (e) => {
@@ -174,10 +185,11 @@ export class UI {
       if (names[deg] !== undefined) html += `<span class="tick ${deg % 90 === 0 ? 'card' : ''}" style="left:${x}px">${names[deg]}</span>`;
       else html += `<span class="tick minor" style="left:${x}px"></span>`;
     }
-    strip.innerHTML = html + `<span class="marker home" style="color:#ffb547">${ICON.home}</span><span class="marker obj" style="color:#4fd8ff">${ICON.flag}</span>`;
+    strip.innerHTML = html + `<span class="marker home" style="color:#ffb547">${ICON.home}</span><span class="marker obj" style="color:#4fd8ff">${ICON.flag}</span><span class="marker scan" style="color:#ffd27a">${ICON.star}</span>`;
     this.compassW = W;
     this.markHome = $('.marker.home', strip);
     this.markObj = $('.marker.obj', strip);
+    this.markScan = $('.marker.scan', strip);
   }
 
   renderToolbar() {
@@ -220,6 +232,7 @@ export class UI {
     };
     place(this.markHome, info.base);
     place(this.markObj, info.objTarget);
+    place(this.markScan, info.scanTarget);
     // target
     const tg = info.target;
     H.cross.classList.toggle('target', !!tg);
@@ -238,6 +251,7 @@ export class UI {
     } else { H.use.classList.remove('on'); if (!this.g.input.isTouch) H.use.style.display = ''; }
     const act = $('.actions', H.el);
     act.classList.toggle('riding', !!info.riding);
+    act.classList.toggle('dig', !!(info.interact && info.interact.dig));
     if (!this.g.input.isTouch && info.interact) { $('.actions', H.el).style.display = 'block'; $('.act-mine', H.el).style.display = 'none'; $('.act-jump', H.el).style.display = 'none'; }
     else if (!this.g.input.isTouch) $('.actions', H.el).style.display = 'none';
     // objective
@@ -375,6 +389,7 @@ export class UI {
         <button class="btn" data-act="go" data-p="inventory">${ICON.bag}${t('pause.inventory')}</button>
         <button class="btn" data-act="go" data-p="contracts">${ICON.contract}${t('pause.contracts')}</button>
         <button class="btn" data-act="go" data-p="base">${ICON.factory}${t('pause.base')}</button>
+        <button class="btn" data-act="go" data-p="map">${ICON.mapi}${t('map.title')}</button>
         <button class="btn" data-act="go" data-p="settings">${ICON.gear}${t('pause.settings')}</button>
         <button class="btn" data-act="save">${ICON.save}${t('pause.save')}</button>
       </div>
@@ -450,6 +465,12 @@ export class UI {
       if (id === 'storage') return t('b.effect.storage', { v: this.num(B.effect[l - 1]) });
       if (id === 'workshop') return t('b.effect.workshop', { v: B.effect[l - 1] });
       if (id === 'barracks') return t('b.effect.barracks', { v: B.effect[l - 1] });
+      if (id === 'generator') return t('b.effect.generator', { v: B.effect[l - 1] });
+      if (id === 'lab') return t('b.effect.lab', { v: B.effect[l - 1] });
+      if (id === 'garage') return t('b.effect.garage', { v: B.effect[l - 1] });
+      if (id === 'expedition') return t('b.effect.expedition', { v: B.effect[l - 1] });
+      if (id === 'museum') return t('b.effect.museum', { v: B.effect[l - 1] });
+      if (B.project) return `${t('pj.stage')} ${l}/${B.levels.length}`;
       return t('b.effect.producer', { v: B.effect[l - 1] });
     };
     const upgrade = `<div class="card ${maxed ? 'done' : 'hl'}"><div class="main">
@@ -463,6 +484,12 @@ export class UI {
     else if (id === 'workshop') body = this.workshopBody();
     else if (id === 'cabin') body = this.cabinBody();
     else if (id === 'barracks') body = this.barracksBody();
+    else if (id === 'garage') body = this.garageBody();
+    else if (id === 'generator') body = this.generatorBody();
+    else if (id === 'lab') body = this.labBody();
+    else if (id === 'expedition') body = this.expeditionBody();
+    else if (id === 'museum') body = this.museumBody();
+    else if (BUILDINGS[id].project) body = this.projectBody(id);
     else if (PRODUCERS.includes(id)) body = this.producerBody(id);
     const tabs = id === 'sales' ? `<div class="tabs">${['sell', 'contracts', 'auto'].map((k) => `<button class="tab ${this.salesTab === k ? 'on' : ''}" data-act="salestab" data-tab="${k}">${t('sales.tab' + k[0].toUpperCase() + k.slice(1))}</button>`).join('')}</div>` : '';
     return `<div class="panel">${this.head(t('b.' + id), ICON.factory, `<span class="lvl">${t('b.level')} ${lvl}</span>`)}${tabs}
@@ -475,11 +502,11 @@ export class UI {
     const B = BUILDINGS[id];
     const cost = B.levels[0];
     const reqOk = eco.requirementsMet(id);
-    const req = B.requires ? Object.keys(B.requires).map((k) => `<span class="${eco.level(k) >= B.requires[k] ? '' : 'no'}">${t('b.' + k)}</span>`).join('') : '';
+    const req = B.requires ? this.reqHTML(B.requires) : '';
     return `<div class="panel narrow">${this.head(t('plot.build') + ': ' + t('b.' + id), ICON.build)}
       <div class="panel-body"><p class="note" style="margin-top:0">${t('bd.' + id)}</p>
       ${PRODUCERS.includes(id) ? `<div class="card"><div class="main"><div class="title">${t('prod.recipe')}</div>${this.recipeHTML(id)}</div></div>` : ''}
-      ${req ? `<div class="section-title">${t('plot.requires')}</div><div class="cost">${req}</div>` : ''}
+      ${req ? `<div class="section-title">${t('plot.requires')}</div>${req}` : ''}
       <div class="section-title">${t('cost')}</div>${this.costHTML(cost)}
       <div style="margin-top:14px"><button class="btn primary wide" data-act="upgrade" data-id="${id}" ${eco.canAfford(cost) && reqOk ? '' : 'disabled'}>${ICON.build}${t('plot.construct')}</button></div>
       </div></div>`;
@@ -552,24 +579,132 @@ export class UI {
         <div class="main"><div class="title">${t('tool.' + id)}</div><div class="sub">${t('tooldesc.' + id)}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin-top:6px">${bars}</div>
         ${!owned && T.cost ? this.costHTML(T.cost) : ''}</div>${btn}</div>`;
-    }).join('')}</div>${this.vehicleCard()}`;
+    }).join('')}</div><div class="section-title">${t('veh.title')}</div>${this.vehicleCard('snowmobile')}`;
   }
 
-  vehicleCard() {
+  // Requirement chips for building levels / research / places.
+  reqHTML(req) {
+    if (!req) return '';
+    const chips = Object.keys(req).map((k) => {
+      let ok, label;
+      if (k === 'research') { ok = this.g.research.isDone(req.research); label = '⚗ ' + this.t('rs.' + req.research); }
+      else if (k === 'place') { ok = !!this.s.world.places[req.place]; label = '⛰ ' + this.t('place.' + req.place); }
+      else { ok = this.eco.level(k) >= req[k]; label = `${this.t('b.' + k)} ${req[k]}`; }
+      return `<span class="${ok ? '' : 'no'}">${label}</span>`;
+    }).join('');
+    return `<div class="cost">${chips}</div>`;
+  }
+
+  vehicleCard(type = 'snowmobile') {
     const t = (k, v) => this.t(k, v);
-    const V = VEHICLES.snowmobile;
-    const st = this.s.vehicles?.snowmobile || {};
+    const V = VEHICLES[type];
+    const st = this.s.vehicles?.[type] || {};
     const lvl = st.owned ? st.level : 1;
     const cost = st.owned ? V.upgrades[st.level] : V.cost;
-    const avail = this.eco.level('workshop') >= V.requires.workshop;
-    const stat = (k, v, max) => `<div class="stat"><span>${t(k)}</span><span class="bar"><i style="width:${(v / max) * 100}%"></i></span></div>`;
+    const avail = this.g.vehicleAvailable(type);
+    const stat = (k, v, max) => `<div class="stat"><span>${t(k)}</span><span class="bar"><i style="width:${Math.min(100, (v / max) * 100)}%"></i></span></div>`;
     const btn = !cost ? `<span class="badge" style="background:rgba(255,181,71,.15);color:var(--orange-hi)">MAX</span>`
-      : `<button class="btn primary small" data-act="vehicle" ${avail && this.eco.canAfford(cost) ? '' : 'disabled'}>${st.owned ? t('b.upgrade') : t('work.buy')}</button>`;
-    return `<div class="section-title">${t('veh.title')}</div><div class="card ${st.owned ? '' : 'hl'}"><div class="ic" style="color:var(--orange-hi)">${ICON.sled}</div>
-      <div class="main"><div class="title">${t('veh.snowmobile')} ${st.owned ? `· ${t('b.level')} ${lvl}` : ''}</div><div class="sub">${t('veh.desc')}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin-top:6px">${stat('veh.speed', V.speed[lvl - 1], 19)}${stat('veh.cargo', V.cargo[lvl - 1], 180)}</div>
-      <div class="sub">${t('veh.cargoNote', { n: V.cargo[lvl - 1] })}</div>
-      ${cost ? this.costHTML(cost) : ''}</div>${btn}</div>`;
+      : `<button class="btn primary small" data-act="vehicle" data-id="${type}" ${(st.owned || avail) && this.eco.canAfford(cost) && this.g.region === 'valley' ? '' : 'disabled'}>${st.owned ? t('b.upgrade') : t('work.buy')}</button>`;
+    const where = st.owned && (st.region || 'valley') !== 'valley' ? `<div class="sub">📍 ${t('region.' + st.region)}</div>` : '';
+    const recall = st.owned && this.g.ride !== type ? `<button class="btn ghost small" data-act="recall" data-id="${type}">${t('veh.recall')}</button>` : '';
+    return `<div class="card ${st.owned ? '' : 'hl'}"><div class="ic" style="color:var(--orange-hi)">${ICON.sled}</div>
+      <div class="main"><div class="title">${t('veh.' + type)} ${st.owned ? `· ${t('b.level')} ${lvl}` : ''}</div><div class="sub">${t('vehd.' + type)}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin-top:6px">${stat('veh.speed', V.speed[lvl - 1], 19)}${stat('veh.cargo', V.cargo[lvl - 1], 1000)}</div>
+      <div class="sub">${t('veh.cargoNote', { n: V.cargo[lvl - 1] })}</div>${where}
+      ${!st.owned && !avail ? this.reqHTML(V.requires) : ''}${cost ? this.costHTML(cost) : ''}</div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${btn}${recall}</div></div>`;
+  }
+
+  garageBody() {
+    return `<p class="note" style="margin-top:0">${this.t('bd.garage')}</p><div class="list">${VEHICLE_ORDER.map((v) => this.vehicleCard(v)).join('')}</div>`;
+  }
+
+  generatorBody() {
+    const t = (k, v) => this.t(k, v), eco = this.eco;
+    const sup = eco.powerSupply(), dem = eco.powerDemand(), ratio = eco.powerRatio();
+    const rows = PRODUCERS.filter((id) => eco.level(id)).map((id) => `<span>${t('b.' + id)} · ${POWER_USE[id] * eco.level(id)} kW</span>`).join('');
+    return `<p class="note" style="margin-top:0">${t('bd.generator')}</p>
+      <div class="card ${ratio < 1 ? '' : 'hl'}"><div class="main"><div class="title">${t('pw.grid')}: ${Math.round(sup)} kW · ${t('pw.demand')}: ${dem} kW</div>
+      <div class="progress"><i style="width:${Math.min(100, (dem / Math.max(1, sup)) * 100)}%;background:${ratio < 1 ? 'var(--bad)' : 'linear-gradient(90deg,var(--good),var(--cyan))'}"></i></div>
+      <div class="sub">${ratio < 1 ? t('pw.short', { p: Math.round(ratio * 100) }) : t('pw.ok')}</div><div class="cost">${rows}</div></div></div>`;
+  }
+
+  labBody() {
+    const t = (k, v) => this.t(k, v);
+    const R = this.g.research, cur = this.s.research.current;
+    const curHTML = cur ? `<div class="card hl"><div class="main"><div class="title">⚗ ${t('rs.' + cur.id)}</div><div class="sub">${t('rsd.' + cur.id)}</div>
+      <div class="progress"><i style="width:${Math.round(cur.progress * 100)}%;background:linear-gradient(90deg,var(--cyan),var(--ice))"></i></div>
+      <div class="sub">${Math.round(cur.progress * 100)}% · ${t('rs.speed', { v: R.speed().toFixed(1) })}</div></div></div>` : `<p class="note">${t('rs.idle')}</p>`;
+    const tabs = BRANCHES.map((b) => `<button class="tab ${this.labTab === b ? 'on' : ''}" data-act="labtab" data-tab="${b}">${t('rb.' + b)}</button>`).join('');
+    const branch = this.labTab || 'extraction';
+    const nodes = Object.keys(RESEARCH).filter((id) => RESEARCH[id].branch === branch).map((id) => {
+      const N = RESEARCH[id], done = R.isDone(id), av = R.available(id), running = cur && cur.id === id;
+      const btn = done ? `<span class="badge" style="background:rgba(95,209,138,.2);color:var(--good)">✓</span>`
+        : running ? `<span class="badge" style="background:rgba(79,216,255,.15);color:var(--cyan)">${Math.round(cur.progress * 100)}%</span>`
+        : `<button class="btn primary small" data-act="research" data-id="${id}" ${av && !cur && this.eco.canAfford(N.cost) ? '' : 'disabled'}>${t('rs.start')}</button>`;
+      return `<div class="card ${done ? 'done' : av ? 'hl' : ''}"><div class="main"><div class="title">${t('rs.' + id)}</div><div class="sub">${t('rsd.' + id)}</div>
+        ${!done && N.req.length ? `<div class="cost">${N.req.map((q) => `<span class="${R.isDone(q) ? '' : 'no'}">⚗ ${t('rs.' + q)}</span>`).join('')}</div>` : ''}
+        ${!done ? this.costHTML(N.cost) : ''}<div class="sub">⏱ ${Math.round(N.time / R.speed())} s</div></div>${btn}</div>`;
+    }).join('');
+    return `${curHTML}<div class="tabs" style="padding:8px 0 0">${tabs}</div><div class="list" style="margin-top:8px">${nodes}</div>`;
+  }
+
+  expeditionBody() {
+    const t = (k, v) => this.t(k, v);
+    const X = this.g.expeditions, E = this.s.expeditions;
+    const plan = (this.expPlan ||= { type: 'extraction', dest: 'valley', workers: [], vehicle: null });
+    const dests = X.validDestinations(plan.type);
+    if (!dests.includes(plan.dest)) plan.dest = dests[0] || null;
+    const busy = X.busyWorkers(), busyV = X.busyVehicles();
+    plan.workers = plan.workers.filter((w) => !busy.has(w));
+    const active = E.active.map((x) => `<div class="card hl"><div class="main"><div class="title">${t('mis.' + x.type)} → ${t('region.' + x.dest)}</div>
+      <div class="sub">${x.workers.length} ${t('wk.count').toLowerCase()}${x.vehicle ? ' · ' + t('veh.' + x.vehicle) : ''}</div>
+      <div class="progress"><i style="width:${Math.round(X.progress(x) * 100)}%"></i></div>
+      <div class="sub">${Math.max(0, Math.ceil(x.dur - (Date.now() - x.start) / 1000))} s</div></div></div>`).join('') || `<p class="note">${t('ex.none')}</p>`;
+    const seg = (key, opts) => `<div class="seg" style="flex-wrap:wrap">${opts.map(([v, l, dis]) => `<button class="${plan[key] === v ? 'on' : ''}" data-act="explan" data-key="${key}" data-v="${v}" ${dis ? 'disabled style="opacity:.35"' : ''}>${l}</button>`).join('')}</div>`;
+    const workers = this.s.workers.list.map((w) => `<button class="${plan.workers.includes(w.id) ? 'on' : ''}" data-act="exworker" data-id="${w.id}" ${busy.has(w.id) ? 'disabled style="opacity:.35"' : ''}>${w.name.split(' ')[0]} · ${t('job.' + w.job)}</button>`).join('');
+    const vehicles = [['', t('ex.noVehicle')], ...VEHICLE_ORDER.filter((v) => this.s.vehicles?.[v]?.owned).map((v) => [v, t('veh.' + v), busyV.has(v) || this.g.ride === v])];
+    const dur = plan.workers.length ? X.duration(plan.type, plan.workers.length, plan.vehicle) : 0;
+    const can = plan.dest && plan.workers.length && E.active.length < X.slots();
+    const log = E.log.slice(0, 4).map((x) => `<div class="card done"><div class="main"><div class="title">${t('mis.' + x.type)} · ${t('region.' + x.dest)}</div>
+      <div class="cost">${Object.keys(x.rewards.res || {}).map((r) => `<span><img src="${this.icon(r)}" alt="">${x.rewards.res[r]}</span>`).join('')}${x.rewards.item ? `<span>✦ ${t('item.' + x.rewards.item)}</span>` : ''}${x.rewards.unlocked ? `<span>⛰ ${t('region.' + x.rewards.unlocked)}</span>` : ''}</div></div></div>`).join('');
+    return `<div class="section-title" style="margin-top:0">${t('ex.active')} (${E.active.length}/${X.slots()})</div><div class="list">${active}</div>
+      <div class="section-title">${t('ex.plan')}</div>
+      <div class="setting"><span>${t('ex.type')}</span>${seg('type', MISSION_ORDER.map((m) => [m, t('mis.' + m)]))}</div>
+      <p class="note">${t('misd.' + plan.type)}</p>
+      <div class="setting"><span>${t('ex.dest')}</span>${dests.length ? seg('dest', dests.map((d) => [d, t('region.' + d)])) : `<span class="note">${t('ex.noDest')}</span>`}</div>
+      <div class="setting"><span>${t('ex.crew')}</span><div class="seg" style="flex-wrap:wrap">${workers || `<span class="note" style="padding:6px">${t('wk.none')}</span>`}</div></div>
+      <div class="setting"><span>${t('ex.vehicle')}</span>${seg('vehicle', vehicles.map(([v, l, d]) => [v || '', l, d]))}</div>
+      <div class="row between" style="margin-top:10px"><span class="note">⏱ ${dur ? dur + ' s' : '—'}</span>
+      <button class="btn primary" data-act="exstart" ${can ? '' : 'disabled'}>${t('ex.launch')}</button></div>
+      ${log ? `<div class="section-title">${t('ex.log')}</div><div class="list">${log}</div>` : ''}`;
+  }
+
+  museumBody() {
+    const t = (k, v) => this.t(k, v);
+    const mult = BUILDINGS.museum.effect[this.eco.level('museum') - 1];
+    const cats = COLLECTION_CATEGORIES.map((c) => {
+      const items = Object.keys(COLLECTION).filter((id) => COLLECTION[id].cat === c);
+      const have = items.filter((id) => this.s.collection[id]).length;
+      const reward = Math.round(items.reduce((a, id) => a + COLLECTION[id].reward, 0) * 0.5 * mult);
+      const claimed = this.s.museumClaims[c];
+      const btn = claimed ? `<span class="badge" style="background:rgba(95,209,138,.2);color:var(--good)">✓</span>`
+        : `<button class="btn primary small" data-act="claim" data-id="${c}" ${have === items.length ? '' : 'disabled'}>+${this.num(reward)}</button>`;
+      return `<div class="card ${have === items.length ? 'hl' : ''}"><div class="main"><div class="title">${t('col.' + c)} · ${have}/${items.length}</div>
+        <div class="progress"><i style="width:${(have / items.length) * 100}%"></i></div>
+        <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(44px,1fr));margin-top:6px">${items.map((id) => `<div class="slot ${this.s.collection[id] ? '' : 'locked'}" title="${this.s.collection[id] ? t('item.' + id) : '???'}"><img src="${this.icon('item.' + id)}" alt=""></div>`).join('')}</div></div>${btn}</div>`;
+    }).join('');
+    return `<p class="note" style="margin-top:0">${t('bd.museum')}</p><div class="list">${cats}</div>`;
+  }
+
+  projectBody(id) {
+    const t = (k, v) => this.t(k, v);
+    const B = BUILDINGS[id], l = this.eco.level(id), n = B.levels.length;
+    const done = l >= n;
+    return `<p class="note" style="margin-top:0">${t('bd.' + id)}</p>
+      <div class="card ${done ? 'hl' : ''}"><div class="main"><div class="title">${t('pj.stage')} ${l}/${n}</div>
+      <div class="progress"><i style="width:${(l / n) * 100}%"></i></div>
+      <div class="sub">${done ? t('pj.done.' + id) : t('pj.reward.' + id)}</div></div></div>`;
   }
 
   barracksBody() {
@@ -628,7 +763,10 @@ export class UI {
       <div class="card ${running ? 'hl' : ''}"><div class="main"><div class="title">${running ? t('prod.running') : t('prod.idle')}</div>
       ${this.recipeHTML(id)}
       <div class="sub" style="margin-top:6px">${t('prod.rate')}: <b>${t('b.effect.producer', { v: B.effect[l - 1] })}</b> · ${t('prod.made')}: <b>${this.num(P.made || 0)}</b></div>
-      <div class="progress"><i style="width:${Math.min(100, (P.progress || 0) * 100)}%"></i></div></div></div>`;
+      <div class="progress"><i style="width:${Math.min(100, (P.progress || 0) * 100)}%"></i></div>
+      <div class="sub">⚡ ${POWER_USE[id] * l} kW · ${t('pw.speed', { p: Math.round(this.eco.powerRatio() * 100) })}</div></div></div>
+      <div class="section-title">${t('lg.title')}</div>
+      ${this.g.research.isDone('in1') ? `<div class="seg" style="flex-wrap:wrap">${this.eco.linkTargets(id).map((tg) => `<button class="${this.eco.link(id) === tg ? 'on' : ''}" data-act="link" data-id="${id}" data-v="${tg}">${tg === 'storage' ? t('b.storage') : tg === 'sales' ? t('lg.sales') : t('b.' + tg)}</button>`).join('')}</div><p class="note">${t('lg.help')}</p>` : `<p class="note">${t('lg.locked')}</p>`}`;
   }
 
   // ---------------- contracts
@@ -713,6 +851,38 @@ export class UI {
     </div></div></div></div>`;
   }
 
+  p_map() {
+    const t = (k, v) => this.t(k, v);
+    const g = this.g, U = this.s.unlocked || { valley: true };
+    const sel = this.mapSel || g.region;
+    const nodes = REGION_ORDER.map((id) => {
+      const R = REGIONS[id], open = !!U[id], here = g.region === id;
+      return `<button class="map-node ${open ? 'open' : 'locked'} ${sel === id ? 'sel' : ''} ${here ? 'here' : ''} r-${id}" style="left:${R.pos[0]}%;top:${R.pos[1]}%" data-act="mapsel" data-id="${id}">
+        <span class="pin">${open ? (id === 'valley' ? ICON.home : ICON.flag) : ICON.lock}</span><span class="nm">${t('region.' + id)}</span></button>`;
+    }).join('');
+    const R = REGIONS[sel], open = !!U[sel];
+    const items = Object.keys(COLLECTION).filter((k) => COLLECTION[k].region === sel);
+    const found = items.filter((k) => this.s.collection[k]).length;
+    const ws = sel === 'valley' ? this.s.world : (this.s.regions || {})[sel];
+    const dug = ws ? ws.carves.length : 0;
+    let action;
+    if (g.region === sel) action = `<span class="badge" style="background:rgba(79,216,255,.15);color:var(--cyan)">${t('map.here')}</span>`;
+    else if (open) action = `<button class="btn primary wide" data-act="travel" data-id="${sel}">${t('map.explore')}</button>`;
+    else action = `${this.reqHTML(R.requires)}${this.costHTML(R.unlock)}<button class="btn primary wide" data-act="unlock" data-id="${sel}" style="margin-top:8px" ${g.regionRequirementsMet(sel) && this.eco.canAfford(R.unlock) ? '' : 'disabled'}>${ICON.lock}${t('map.unlock')}</button><p class="note">${t('map.orExpedition')}</p>`;
+    return `<div class="panel">${this.head(t('map.title'), ICON.mapi)}<div class="panel-body"><div class="split">
+      <div class="world-map"><svg class="map-art" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <defs><radialGradient id="mg" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#2a5a8f"/><stop offset="1" stop-color="#0a1a33"/></radialGradient></defs>
+        <rect width="100" height="100" fill="url(#mg)"/>
+        <path d="M50 55 L28 30 M50 55 L76 26 M50 55 L22 74 M50 55 L78 76" stroke="#8fd3ff" stroke-width=".5" stroke-dasharray="1.5 1.5" opacity=".6"/>
+        <g opacity=".35" fill="#cfe9ff">${Array.from({ length: 26 }, (_, i) => `<path d="M${(i * 37) % 100} ${(i * 53) % 100} l3 -5 l3 5z"/>`).join('')}</g>
+      </svg>${nodes}</div>
+      <div class="side"><h3>${t('region.' + sel)}</h3><p>${t('regiond.' + sel)}</p>
+        <div class="section-title" style="margin:6px 0 2px">${t('map.resources')}</div>
+        <div class="cost">${R.resources.map((r) => `<span><img src="${this.icon(r)}" alt="">${t('res.' + r)}</span>`).join('')}</div>
+        <p>${t('map.finds')}: <b>${found}/${items.length}</b>${open ? ` · ${t('map.dug')}: <b>${this.num(dug)}</b>` : ''}</p>
+        ${action}</div></div></div></div>`;
+  }
+
   p_credits() {
     return `<div class="panel narrow">${this.head(this.t('cred.title'), ICON.list)}<div class="panel-body"><p class="note" style="font-size:15px">${this.t('cred.body')}</p></div></div>`;
   }
@@ -772,7 +942,18 @@ export class UI {
       case 'accept': if (!eco.acceptContract(+d.id)) g.audio.play('error'); break;
       case 'deliver': g.deliver(+d.id); break;
       case 'hire': g.hire(+d.id); break;
-      case 'vehicle': g.buyVehicle(); break;
+      case 'vehicle': g.buyVehicle(d.id); break;
+      case 'recall': g.recallVehicle(d.id); break;
+      case 'labtab': this.labTab = d.tab; this.render(); break;
+      case 'research': if (!g.research.start(d.id)) g.audio.play('error'); break;
+      case 'link': this.eco.setLink(d.id, d.v); this.render(); break;
+      case 'explan': this.expPlan[d.key] = d.v || null; this.render(); break;
+      case 'exworker': { const id = +d.id, w = this.expPlan.workers; const i = w.indexOf(id); if (i >= 0) w.splice(i, 1); else w.push(id); this.render(); break; }
+      case 'exstart': { const r = g.expeditions.start(this.expPlan); if (r === true) { this.expPlan.workers = []; g.audio.play('build'); } else g.audio.play('error'); this.render(); break; }
+      case 'claim': g.claimCollection(d.id); break;
+      case 'travel': g.travel(d.id); break;
+      case 'unlock': g.unlockRegion(d.id); break;
+      case 'mapsel': this.mapSel = d.id; this.render(); break;
       case 'assign': g.workers.assign(+d.id, d.job); break;
       case 'train': if (!g.workers.train(+d.id)) g.audio.play('error'); break;
       case 'abandon': eco.abandonContract(+d.id); break;

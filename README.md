@@ -67,27 +67,40 @@ and keeps working offline after the first load. Progress is stored locally in In
   the game is closed (capped at 8 h).
 - Guided objectives with a compass marker.
 
-**Milestone 3 — Industry (partly done)**
-- Done: production chains, visible machines and conveyors, workers and automation: crew quarters, hiring
-  from rotating candidates, 5 roles (miner, driller, transporter, technician, explorer), talent, experience,
-  training levels, team output per minute, machine speed boosts, offline catch-up. Workers walk to ice
-  faces, storage and machines in the world and animate their work (visual only — their output is computed,
-  so they do not dig real holes).
-- Not yet: player-placed conveyors between machines, sorting machines, compactors, energy.
+**Milestone 3 — Industry (done)**
+- Production chains with 6 machines: crusher, purifier, smelter, sorter (common → pure ice), compactor
+  (blocks → compressed ice) and separator (crystal → crystal components).
+- Energy: power plant (3 levels) + a small base grid; every machine draws kW and slows down proportionally
+  when demand exceeds supply.
+- Logistics: after researching *Conveyor belts*, route each machine's output to storage, to a direct-sale
+  chute or into another machine (e.g. Crusher → Compactor). Belts in the world follow the chosen route.
+- Workers and automation: crew quarters, hiring, 5 roles, training, offline output, visible agents.
 
-**Milestone 4 — Exploration (partly done)**
-- Done: hidden cave + grotto discovered as named places; 8 unique buried discoveries across the five
-  collection categories, each revealed by digging (with a faint shimmer hint), a discovery fanfare,
-  rewards and a collection view with rarity and lore that hints at something enormous under the glacier.
-- Done: a drivable snowmobile crafted at the Workshop (2 upgrades for speed and cargo), terrain-following
-  physics, collisions, tilt, headlight, chase camera with orbit, engine sound, and a cargo rack that enlarges
-  your carrying capacity.
-- Not yet: world map and the other regions (Crystal Caves, Ancient Glacier, Frozen Industrial, The Abyss),
-  the other vehicles (trucks, excavator, drilling rig), garage, museum building.
+**Milestone 4 — Exploration (done)**
+- World map with 5 regions, each generated with its own terrain, materials, mood and secrets:
+  Frozen Valley (base), Crystal Caves (cavern network, headlamp, violet geode hall), Ancient Glacier
+  (crevasses, fossil blocks), Frozen Industrial (abandoned station, tanks, cranes, salvageable scrap) and
+  The Abyss (terraced pit with violet crystal and the Monolith). Regions unlock with requirements + cost
+  or through a *New territory* expedition; holes, formations and finds are saved per region.
+- 21 unique discoveries across the five categories, with an outpost in every region to return.
+- Six vehicles from the Workshop/Garage: snowmobile, exploration crawler (long-range find scanner),
+  cargo truck, excavator (digs with the bucket), mobile drill rig (drills straight down) and industrial
+  truck. Vehicles travel with you between regions and can be recalled to the garage.
+- Museum that exhibits every find on pedestals and pays a reward per completed category.
 
-**Milestones 5–6 — not started**: expeditions, research tree, museum, large projects.
-Polish work done so far: procedural audio (wind, ice creaks, machinery hum, generative ambient music,
-per-material impacts), bloom on High quality, automatic quality scaling, ES/EN localisation.
+**Milestone 5 — Advanced systems (done)**
+- Laboratory with a 16-node tech tree in Extraction / Industry / Exploration (tool power, yields, machine
+  speed, storage, power grid, scanner, region access, vehicles, expedition speed and slots). Research runs in
+  real time, also while the game is closed.
+- Expeditions: pick mission type (extraction, minerals, fossils, archaeology, science, new territory),
+  destination, crew and optional vehicle; they run in real time and report their rewards.
+- Large projects: the Great Drill (4 stages, then passive deep extraction every hour) and the Export Port
+  (3 stages, then +15% on every sale), each growing visibly stage by stage.
+
+**Look**: procedural triplanar detail texture (fine grain, crack networks, frost) with per-pixel bump on
+all terrain, procedural planks / corrugated metal / concrete / brick / worn paint on buildings and vehicles,
+image-based lighting from the sky, and a cinematic grade (split toning, contrast, vignette, grain) on
+Medium and High.
 
 ## Architecture
 

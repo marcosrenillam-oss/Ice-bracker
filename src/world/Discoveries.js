@@ -16,6 +16,8 @@ export class Discoveries {
     this.hintTex = makeGlowTexture(64);
   }
 
+  wstate() { return this.ws || this.state.world; }
+
   build(buried, places) {
     for (const b of buried) {
       if (this.state.collection[b.id]) continue;
@@ -33,7 +35,7 @@ export class Discoveries {
       this.scene.add(sp);
       this.items.push({ ...b, model, hint: sp, r: 0.45, done: false });
     }
-    this.places = places.map((p) => ({ ...p, found: !!this.state.world.places[p.id] }));
+    this.places = places.map((p) => ({ ...p, found: !!this.wstate().places[p.id] }));
   }
 
   findAir(x, y, z) {
@@ -127,7 +129,7 @@ export class Discoveries {
       const d = Math.hypot(playerPos.x - p.x, (playerPos.y - p.y) * 1.3, playerPos.z - p.z);
       if (d < p.r) {
         p.found = true;
-        this.state.world.places[p.id] = Date.now();
+        this.wstate().places[p.id] = Date.now();
         bus.emit('place', p.id);
       }
     }

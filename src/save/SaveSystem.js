@@ -136,9 +136,16 @@ function migrate(s) {
   s.world.pickups ||= [];
   s.world.places ||= {};
   s.objectives ||= { step: 0 };
+  s.region ||= 'valley';
+  s.unlocked ||= { valley: true };
+  s.regions ||= {};
+  s.links ||= {};
+  s.research ||= { done: {}, current: null };
+  s.expeditions ||= { active: [], log: [], seq: 1 };
+  s.museumClaims ||= {};
   s.workers ||= { list: [], candidates: [], next: 0, seq: 1, last: Date.now(), carry: {} };
   for (const k of ['cabin', 'sales']) if (!s.buildings[k]) s.buildings[k] = 1;
-  for (const k of ['storage', 'workshop', 'crusher', 'purifier', 'smelter', 'barracks']) if (s.buildings[k] === undefined) s.buildings[k] = 0;
+  for (const k of ['storage', 'workshop', 'crusher', 'purifier', 'smelter', 'barracks', 'generator', 'sorter', 'compactor', 'separator', 'lab', 'garage', 'expedition', 'museum', 'great_drill', 'export_port']) if (s.buildings[k] === undefined) s.buildings[k] = 0;
   if (!Array.isArray(s.tools) || !s.tools.length) s.tools = ['basic_pickaxe'];
   if (!s.tools.includes(s.tool)) s.tool = s.tools[0];
   s.version = 2;
