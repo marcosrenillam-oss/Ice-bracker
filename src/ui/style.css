@@ -165,6 +165,8 @@ button { font-family: var(--head); color: inherit; border: 0; background: none; 
 .act-jump { width: 58px; height: 58px; right: 112px; bottom: 4px; }
 .act-use { width: 70px; height: 70px; right: 26px; bottom: 112px; border-color: var(--line-hi); display: none; }
 .act-use.on { display: grid; animation: pop .25s ease-out; }
+.actions.riding .act-mine, .actions.riding .act-jump { display: none; }
+.actions.riding .act-use { bottom: 20px; right: 10px; width: 84px; height: 84px; }
 .act-use .lbl { position: absolute; right: 78px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-family: var(--head); font-weight: 600; font-size: 16px;
   background: var(--panel); border: 1px solid var(--line-hi); padding: 4px 10px; border-radius: 8px; pointer-events: none; }
 @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }

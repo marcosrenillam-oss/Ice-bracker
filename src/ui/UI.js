@@ -6,6 +6,7 @@ import { BUILDINGS, BUILDING_ORDER, PRODUCERS } from '../data/buildings.js';
 import { COLLECTION, COLLECTION_CATEGORIES, RARITY_COLOR } from '../data/collection.js';
 import { MATERIALS } from '../data/materials.js';
 import { JOBS, JOB_ORDER, XP_PER_LEVEL, MAX_LEVEL } from '../data/workers.js';
+import { VEHICLES } from '../player/Vehicle.js';
 import { bus } from '../core/events.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -231,10 +232,12 @@ export class UI {
     // interact prompt
     if (info.interact) {
       H.use.classList.add('on');
-      const l = this.t(info.interact.label === 'plot.build' ? 'plot.build' : info.interact.label) + (info.interact.label === 'plot.build' ? ': ' + this.t(info.interact.name) : '');
+      const l = this.t(info.interact.label) + (info.interact.label === 'plot.build' ? ': ' + this.t(info.interact.name) : '');
       if (H.useL.textContent !== l) H.useL.textContent = this.g.input.isTouch ? l : `[E] ${l}`;
       if (!this.g.input.isTouch) H.use.style.display = 'grid';
     } else { H.use.classList.remove('on'); if (!this.g.input.isTouch) H.use.style.display = ''; }
+    const act = $('.actions', H.el);
+    act.classList.toggle('riding', !!info.riding);
     if (!this.g.input.isTouch && info.interact) { $('.actions', H.el).style.display = 'block'; $('.act-mine', H.el).style.display = 'none'; $('.act-jump', H.el).style.display = 'none'; }
     else if (!this.g.input.isTouch) $('.actions', H.el).style.display = 'none';
     // objective
@@ -549,7 +552,24 @@ export class UI {
         <div class="main"><div class="title">${t('tool.' + id)}</div><div class="sub">${t('tooldesc.' + id)}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin-top:6px">${bars}</div>
         ${!owned && T.cost ? this.costHTML(T.cost) : ''}</div>${btn}</div>`;
-    }).join('')}</div>`;
+    }).join('')}</div>${this.vehicleCard()}`;
+  }
+
+  vehicleCard() {
+    const t = (k, v) => this.t(k, v);
+    const V = VEHICLES.snowmobile;
+    const st = this.s.vehicles?.snowmobile || {};
+    const lvl = st.owned ? st.level : 1;
+    const cost = st.owned ? V.upgrades[st.level] : V.cost;
+    const avail = this.eco.level('workshop') >= V.requires.workshop;
+    const stat = (k, v, max) => `<div class="stat"><span>${t(k)}</span><span class="bar"><i style="width:${(v / max) * 100}%"></i></span></div>`;
+    const btn = !cost ? `<span class="badge" style="background:rgba(255,181,71,.15);color:var(--orange-hi)">MAX</span>`
+      : `<button class="btn primary small" data-act="vehicle" ${avail && this.eco.canAfford(cost) ? '' : 'disabled'}>${st.owned ? t('b.upgrade') : t('work.buy')}</button>`;
+    return `<div class="section-title">${t('veh.title')}</div><div class="card ${st.owned ? '' : 'hl'}"><div class="ic" style="color:var(--orange-hi)">${ICON.sled}</div>
+      <div class="main"><div class="title">${t('veh.snowmobile')} ${st.owned ? `· ${t('b.level')} ${lvl}` : ''}</div><div class="sub">${t('veh.desc')}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin-top:6px">${stat('veh.speed', V.speed[lvl - 1], 19)}${stat('veh.cargo', V.cargo[lvl - 1], 180)}</div>
+      <div class="sub">${t('veh.cargoNote', { n: V.cargo[lvl - 1] })}</div>
+      ${cost ? this.costHTML(cost) : ''}</div>${btn}</div>`;
   }
 
   barracksBody() {
@@ -752,6 +772,7 @@ export class UI {
       case 'accept': if (!eco.acceptContract(+d.id)) g.audio.play('error'); break;
       case 'deliver': g.deliver(+d.id); break;
       case 'hire': g.hire(+d.id); break;
+      case 'vehicle': g.buyVehicle(); break;
       case 'assign': g.workers.assign(+d.id, d.job); break;
       case 'train': if (!g.workers.train(+d.id)) g.audio.play('error'); break;
       case 'abandon': eco.abandonContract(+d.id); break;

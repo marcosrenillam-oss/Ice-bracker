@@ -105,6 +105,9 @@ const ES = {
   'jobd.miner': 'Extrae hielo común y algo de hielo puro.', 'jobd.driller': 'Perfora capas duras: hielo puro y mineral. Requiere Taller nivel 2.',
   'jobd.transporter': '+25% a la producción de mineros, perforadores y exploradores.', 'jobd.technician': '+20% de velocidad en todas las máquinas.',
   'jobd.explorer': 'Recorre el valle y trae cristales, fósiles, oro y hielo ancestral.',
+  'veh.title': 'Vehículos', 'veh.snowmobile': 'Motonieve', 'veh.desc': 'Recorre el valle a toda velocidad. Su portaequipajes amplía tu capacidad de carga.',
+  'veh.speed': 'Velocidad', 'veh.cargo': 'Carga', 'veh.cargoNote': 'Portaequipajes: +{n} de capacidad de mochila', 'veh.ride': 'Subir a la motonieve',
+  'veh.exit': 'Bajar', 'veh.bought': '¡Motonieve lista junto al Taller!', 'veh.upgraded': 'Motonieve mejorada a nivel {lvl}',
   'unit.s': 's', 'cost': 'Coste', 'close': 'Cerrar', 'back': 'Volver', 'yes': 'Sí', 'no': 'No', 'ok': 'Vale', 'coins': 'Monedas',
 };
 
@@ -212,6 +215,9 @@ const EN = {
   'jobd.miner': 'Extracts common ice and some pure ice.', 'jobd.driller': 'Drills hard layers: pure ice and ore. Needs Workshop level 2.',
   'jobd.transporter': '+25% output for miners, drillers and explorers.', 'jobd.technician': '+20% speed on every machine.',
   'jobd.explorer': 'Roams the valley and brings back crystals, fossils, gold and ancient ice.',
+  'veh.title': 'Vehicles', 'veh.snowmobile': 'Snowmobile', 'veh.desc': 'Cross the valley at full speed. Its cargo rack enlarges your carrying capacity.',
+  'veh.speed': 'Speed', 'veh.cargo': 'Cargo', 'veh.cargoNote': 'Cargo rack: +{n} backpack capacity', 'veh.ride': 'Ride the snowmobile',
+  'veh.exit': 'Get off', 'veh.bought': 'Snowmobile ready next to the Workshop!', 'veh.upgraded': 'Snowmobile upgraded to level {lvl}',
   'unit.s': 's', 'cost': 'Cost', 'close': 'Close', 'back': 'Back', 'yes': 'Yes', 'no': 'No', 'ok': 'OK', 'coins': 'Coins',
 };
 

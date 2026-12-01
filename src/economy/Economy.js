@@ -34,7 +34,7 @@ export class Economy {
   constructor(state) { this.s = state; }
 
   // ---------------- inventory
-  backpackCap() { return BUILDINGS.cabin.effect[(this.s.buildings.cabin || 1) - 1]; }
+  backpackCap() { return BUILDINGS.cabin.effect[(this.s.buildings.cabin || 1) - 1] + (this.cargoBonus || 0); }
   storageCap() { const l = this.s.buildings.storage; return l ? BUILDINGS.storage.effect[l - 1] : 0; }
   total(where) { let t = 0; const o = this.s[where]; for (const k in o) t += o[k]; return t; }
   count(res, where) {

@@ -31,6 +31,7 @@ export const ICON = {
   cave: s('<path d="M3 20c0-8 4-14 9-14s9 6 9 14"/><path d="M8 20c0-4 2-7 4-7s4 3 4 7"/>'),
   star: s('<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9z"/>'),
   ice: s('<path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 2v20M4 7l16 10M20 7L4 17"/>'),
+  sled: s('<path d="M3 17h15l3-3"/><path d="M5 14l2-5h6l4 5z" fill="currentColor" fill-opacity=".25"/><path d="M10 9V6h3"/><path d="M6 20h12"/>'),
   // tool silhouettes for the toolbar
   t_basic_pickaxe: s('<path d="M3.5 9.5C8 4 15 4 20 8"/><path d="M12 6.5L8 21" stroke-width="2.4"/>', 'class="tool-svg"'),
   t_reinforced_pickaxe: s('<path d="M3 10C8 3.5 16 3.5 21 8.5" stroke-width="2.4"/><path d="M12 6.5L8 21" stroke-width="2.4"/><path d="M9.5 15l2 .6" stroke="#f39a2b" stroke-width="2.6"/>'),

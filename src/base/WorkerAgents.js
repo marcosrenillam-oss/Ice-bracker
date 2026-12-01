@@ -6,7 +6,7 @@ import { JOBS } from '../data/workers.js';
 
 const SPEED = 1.7;
 
-function buildCharacter(w) {
+export function buildCharacter(w) {
   const g = new THREE.Group();
   const jacket = new THREE.MeshStandardMaterial({ color: w.jacket, roughness: 0.85 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1c222b, roughness: 0.8 });

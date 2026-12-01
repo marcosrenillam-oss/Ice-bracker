@@ -256,6 +256,13 @@ export class Audio {
     this.drillOsc.frequency.setTargetAtTime(kind === 'drill' ? 140 : 38, t, 0.05);
   }
 
+  setEngine(on, ratio = 0) {
+    if (!this.drillGain) return;
+    const t = this.ctx.currentTime;
+    this.drillGain.gain.setTargetAtTime(on ? 0.035 + ratio * 0.05 : 0, t, 0.08);
+    if (on) this.drillOsc.frequency.setTargetAtTime(42 + ratio * 85, t, 0.1);
+  }
+
   startMusic() {
     const c = this.ctx;
     const chords = [

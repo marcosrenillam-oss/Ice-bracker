@@ -18,6 +18,7 @@ import { Economy, newState } from '../economy/Economy.js';
 import { Base, bindBaseEvents } from '../base/Base.js';
 import { Workers } from '../economy/Workers.js';
 import { WorkerAgents } from '../base/WorkerAgents.js';
+import { Vehicle, VEHICLES } from '../player/Vehicle.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { RESOURCES } from '../data/resources.js';
 import { TOOLS } from '../data/tools.js';
@@ -116,6 +117,12 @@ export class Game {
     this.workers.refreshCandidates();
     this.agents = new WorkerAgents(scene, field, W.base, this.effects);
     this.agents.sync(this.state.workers.list, this.eco);
+    this.state.vehicles ||= {};
+    this.vehicle = new Vehicle(scene, field);
+    this.vehicle.onBump = () => { this.audio.play('clang'); if (this.settings.haptics) haptic(30); };
+    const vs = this.state.vehicles.snowmobile;
+    if (vs && vs.owned) { this.vehicle.place(vs.x, vs.y, vs.z, vs.yaw); this.vehicle.obj.visible = true; }
+    this.riding = false;
     this.refreshColliders();
     const p = this.state.player;
     if (p) this.player.setPose(p.x, p.y, p.z, p.yaw, p.pitch);
@@ -137,12 +144,19 @@ export class Game {
     for (const it of this.discoveries.items) { s.remove(it.model); s.remove(it.hint); }
     s.remove(this.base.group);
     s.remove(this.agents.group);
+    s.remove(this.vehicle.obj);
     for (const l of this.base.pool) s.remove(l);
   }
 
   refreshColliders() {
     if (!this.player) return;
     this.player.colliders = [...this.props.colliders(), ...this.base.colliders(), ...this.treeColliders()];
+    if (this.vehicle) {
+      this.vehicle.colliders = this.player.colliders;
+      const vs = this.state.vehicles?.snowmobile;
+      if (vs?.owned && !this.riding) this.player.colliders = [...this.player.colliders, { cyl: true, x: this.vehicle.pos.x, z: this.vehicle.pos.z, r: 0.75, y0: this.vehicle.pos.y - 0.5, y1: this.vehicle.pos.y + 1.1 }];
+    }
+    this.eco.cargoBonus = this.state.vehicles?.snowmobile?.owned ? VEHICLES.snowmobile.cargo[(this.state.vehicles.snowmobile.level || 1) - 1] : 0;
   }
   treeColliders() {
     if (!this._treeCol) this._treeCol = this.world.trees.map((t) => ({ cyl: true, x: t.x, z: t.z, r: 0.25 * t.s, y0: t.y - 1, y1: t.y + 5 * t.s }));
@@ -269,6 +283,51 @@ export class Game {
     this.ui.flashToolName();
     this.audio.play('ui');
   }
+  buyVehicle() {
+    const V = VEHICLES.snowmobile;
+    const st = (this.state.vehicles.snowmobile ||= { owned: false, level: 1 });
+    if (st.owned) {
+      const cost = V.upgrades[st.level];
+      if (!cost || !this.eco.pay(cost)) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); return; }
+      st.level++;
+      this.audio.play('build');
+      this.ui.toast(this.i18n.t('veh.upgraded', { lvl: st.level }), 'good');
+    } else {
+      if (this.eco.level('workshop') < V.requires.workshop || !this.eco.pay(V.cost)) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); return; }
+      st.owned = true; st.level = 1;
+      const n = this.base.nodes.workshop;
+      const side = new THREE.Vector3(Math.cos(n.rot), 0, -Math.sin(n.rot));
+      const p = n.interact.clone().addScaledVector(side, 3.2);
+      this.vehicle.place(p.x, this.vehicle.ground(p.x, p.y + 2, p.z), p.z, n.rot);
+      this.vehicle.obj.visible = true;
+      this.audio.play('build');
+      this.ui.toast(this.i18n.t('veh.bought'), 'good');
+    }
+    this.refreshColliders();
+    this.ui.refreshPanel(['building']);
+    this.save(false);
+  }
+  mount() {
+    this.riding = true;
+    this.vehicle.camYaw = 0;
+    this.input.mining = false;
+    this.refreshColliders();
+    this.vehicle.headlight.intensity = this.r.quality === 'low' ? 0 : 30;
+    this.vehicle.rider.visible = true;
+  }
+  dismount() {
+    const V = this.vehicle;
+    const right = new THREE.Vector3(Math.cos(V.yaw), 0, -Math.sin(V.yaw));
+    let p = V.pos.clone().addScaledVector(right, -1.6);
+    if (this.world.field.sample(p.x, p.y + 1, p.z) > -0.3) p = V.pos.clone().addScaledVector(right, 1.6);
+    this.player.setPose(p.x, V.ground(p.x, p.y + 2, p.z) + 0.05, p.z, V.yaw + Math.PI, -0.1);
+    this.riding = false;
+    V.v = 0;
+    V.headlight.intensity = 0;
+    V.rider.visible = false;
+    this.audio.setEngine(false);
+    this.refreshColliders();
+  }
   hire(id) {
     const r = this.workers.hire(id);
     if (r === 'full') { this.audio.play('error'); this.ui.toast(this.i18n.t('wk.full'), 'warn'); }
@@ -317,6 +376,9 @@ export class Game {
     const p = this.player;
     this.state.player = { x: +p.pos.x.toFixed(2), y: +(p.pos.y + 0.05).toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), region: 'valley' };
     this.state.world.props = this.props.serialize();
+    const vs = this.state.vehicles?.snowmobile;
+    if (vs?.owned) Object.assign(vs, { x: +this.vehicle.pos.x.toFixed(2), y: +this.vehicle.pos.y.toFixed(2), z: +this.vehicle.pos.z.toFixed(2), yaw: +this.vehicle.yaw.toFixed(3) });
+    if (this.riding) Object.assign(this.state.player, { x: this.state.player.x + 1.5, y: this.state.player.y + 0.5 });
     this.state.world.pickups = this.pickups.serialize();
     this.lastSave = performance.now();
     const ok = await this.saves.save(this.state);
@@ -383,7 +445,7 @@ export class Game {
     this.env.update(cam.position);
     this.chunks.updateVisibility(cam.position);
     this.r.vmCamera.position.set(0, 0, 0);
-    this.r.render(this.playing && !this.ui.isOpen());
+    this.r.render(this.playing && !this.ui.isOpen() && !this.riding);
   }
 
   updateMenu(dt) {
@@ -410,14 +472,24 @@ export class Game {
       if (inp.pressed.has('inventory')) this.openPanel('inventory');
       if (inp.pressed.has('menu')) this.openPanel('pause');
     } else if (inp.pressed.has('menu')) this.closePanel();
-    this.player.update(dt, inp);
-    if (this.player.pos.y < -4) { const sp = this.world.spawn; this.player.setPose(sp.x, sp.y, sp.z, 0, 0); }
-    this.player.applyCamera(this.r.camera, this.mining.shake);
     const T = TOOLS[s.tool];
-    const mining = !panelOpen && inp.mining;
-    this.mining.update(dt, mining, this.r.camera, this.vm);
-    this.audio.setDrill(mining && T.auto && !!this.mining.target, T.anim);
-    this.vm.update(dt, inp.look, this.player.bob, this.player.bobAmp);
+    if (this.riding) {
+      const V = VEHICLES.snowmobile, lvl = s.vehicles.snowmobile.level || 1;
+      this.vehicle.update(dt, inp, V.speed[lvl - 1]);
+      this.player.pos.copy(this.vehicle.pos);
+      this.vehicle.applyCamera(this.r.camera);
+      this.audio.setEngine(true, Math.abs(this.vehicle.v) / V.speed[lvl - 1]);
+      this.mining.target = null;
+      if (inp.pressed.has('interact')) this.dismount();
+    } else {
+      this.player.update(dt, inp);
+      if (this.player.pos.y < -4) { const sp = this.world.spawn; this.player.setPose(sp.x, sp.y, sp.z, 0, 0); }
+      this.player.applyCamera(this.r.camera, this.mining.shake);
+      const mining = !panelOpen && inp.mining;
+      this.mining.update(dt, mining, this.r.camera, this.vm);
+      this.audio.setDrill(mining && T.auto && !!this.mining.target, T.anim);
+      this.vm.update(dt, inp.look, this.player.bob, this.player.bobAmp);
+    }
 
     // pickups → backpack
     this.pickups.update(dt, this.player.pos, (id, n = 1) => Math.min(n, this.eco.backpackFree()), (id, n) => {
@@ -433,7 +505,12 @@ export class Game {
 
     // interaction
     let interact = null;
-    if (!panelOpen) {
+    if (this.riding) interact = { id: 'vehicle', label: 'veh.exit', name: 'veh.snowmobile' };
+    else if (!panelOpen && s.vehicles?.snowmobile?.owned && this.vehicle.pos.distanceTo(this.player.pos) < 2.6) {
+      interact = { id: 'vehicle', label: 'veh.ride', name: 'veh.snowmobile' };
+      if (inp.pressed.has('interact')) { this.mount(); inp.pressed.delete('interact'); }
+    }
+    if (!panelOpen && !this.riding && !interact) {
       let best = 9;
       for (const it of this.base.interactables()) {
         const d = Math.hypot(it.pos.x - this.player.pos.x, it.pos.z - this.player.pos.z);
@@ -472,7 +549,7 @@ export class Game {
     }
     this.ui.updateHUD(dt, {
       yaw: this.player.yaw, pos: this.player.pos, base: this.world.base, objTarget: this.objTarget, target: tinfo,
-      interact, objective: this.objective, fps: this.settings.showFps ? this.fps.value : 0,
+      interact, objective: this.objective, riding: this.riding, fps: this.settings.showFps ? this.fps.value : 0,
     });
   }
 
