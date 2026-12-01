@@ -16,6 +16,8 @@ import { Effects } from '../mining/Effects.js';
 import { Pickups } from '../mining/Pickups.js';
 import { Economy, newState } from '../economy/Economy.js';
 import { Base, bindBaseEvents } from '../base/Base.js';
+import { Workers } from '../economy/Workers.js';
+import { WorkerAgents } from '../base/WorkerAgents.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { RESOURCES } from '../data/resources.js';
 import { TOOLS } from '../data/tools.js';
@@ -110,6 +112,10 @@ export class Game {
       haptic: (ms) => { if (this.settings.haptics) haptic(ms); },
       onPropsChanged: () => this.refreshColliders(),
     });
+    this.workers = new Workers(this.state, this.eco);
+    this.workers.refreshCandidates();
+    this.agents = new WorkerAgents(scene, field, W.base, this.effects);
+    this.agents.sync(this.state.workers.list, this.eco);
     this.refreshColliders();
     const p = this.state.player;
     if (p) this.player.setPose(p.x, p.y, p.z, p.yaw, p.pitch);
@@ -130,6 +136,7 @@ export class Game {
     for (const k in this.pickups.meshes) s.remove(this.pickups.meshes[k]);
     for (const it of this.discoveries.items) { s.remove(it.model); s.remove(it.hint); }
     s.remove(this.base.group);
+    s.remove(this.agents.group);
     for (const l of this.base.pool) s.remove(l);
   }
 
@@ -151,17 +158,21 @@ export class Game {
       this.eco = new Economy(this.state);
       this.ui.menuLoading(true);
       await new Promise((r) => setTimeout(r, 30));
-      if (dirty || this.hasSave) { this._treeCol = null; this.buildWorld(); }
-      else { this.base.ctx.state = this.state; this.base.ctx.economy = this.eco; this.mining.ctx.state = this.state; this.discoveries.state = this.state; }
+      void dirty;
+      this._treeCol = null;
+      this.buildWorld();
       const sp = this.world.spawn;
       this.player.setPose(sp.x, sp.y, sp.z, 0, -0.05);
       await this.save(false);
       this.hasSave = true;
     } else {
-      const made = this.eco.tickProduction();
-      const list = Object.keys(made).map((k) => `${made[k]} ${this.i18n.t('res.' + k)}`).join(', ');
-      if (list) setTimeout(() => this.ui.toast(this.i18n.t('msg.offline', { list }), 'good'), 600);
+      const fmt = (made) => Object.keys(made).map((k) => `${made[k]} ${this.i18n.t('res.' + k)}`).join(', ');
+      const crew = fmt(this.workers.catchUp());
+      const list = fmt(this.eco.tickProduction());
+      if (crew) setTimeout(() => this.ui.toast(this.i18n.t('wk.away', { list: crew }), 'good'), 600);
+      if (list) setTimeout(() => this.ui.toast(this.i18n.t('msg.offline', { list }), 'good'), 1400);
     }
+    this.workers.w.last = Date.now();
     this.eco.refreshContracts();
     this.ui.hideMenu();
     this.ui.showHUD(true);
@@ -203,6 +214,13 @@ export class Game {
     bus.on('place', (id) => {
       this.audio.play('discover');
       this.openPanel('discovery', { place: id });
+      this.save(false);
+    });
+    bus.on('workers', (e) => {
+      this.agents.sync(this.state.workers.list, this.eco);
+      if (e.hired) { this.audio.play('build'); this.ui.toast(this.i18n.t('wk.hired', { name: e.hired.name }), 'good'); this.updateObjective(); }
+      if (e.trained) { this.audio.play('coins'); this.ui.toast(this.i18n.t('wk.trained', { name: e.trained.name, lvl: e.trained.level }), 'good'); }
+      this.ui.refreshPanel(['building', 'base']);
       this.save(false);
     });
     bus.on('revealed', () => this.ui.toast(this.i18n.t('msg.revealed'), 'good', 'revealed'));
@@ -250,6 +268,11 @@ export class Game {
     this.ui.renderToolbar();
     this.ui.flashToolName();
     this.audio.play('ui');
+  }
+  hire(id) {
+    const r = this.workers.hire(id);
+    if (r === 'full') { this.audio.play('error'); this.ui.toast(this.i18n.t('wk.full'), 'warn'); }
+    else if (r !== true) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); }
   }
   deliver(id) { if (!this.eco.deliverContract(id)) this.audio.play('error'); else this.updateObjective(); }
 
@@ -324,11 +347,12 @@ export class Game {
     if (!e.level('workshop')) return 4;
     if (!s.tools.includes('reinforced_pickaxe')) return 5;
     if (!e.level('crusher')) return 6;
-    if (!s.world.places.chamber) return 7;
-    if (!Object.keys(s.collection).length) return 8;
-    if (!s.contracts.done) return 9;
-    if (!e.level('purifier') || !e.level('smelter')) return 10;
-    return 11;
+    if (!s.workers || !s.workers.list.length) return 7;
+    if (!s.world.places.chamber) return 8;
+    if (!Object.keys(s.collection).length) return 9;
+    if (!s.contracts.done) return 10;
+    if (!e.level('purifier') || !e.level('smelter')) return 11;
+    return 12;
   }
   updateObjective(silent) {
     const i = this.objectiveIndex();
@@ -336,7 +360,7 @@ export class Game {
     this.objective = i;
     const W = this.world, B = W.base;
     const bpos = (id) => ({ x: B.x + BUILDINGS[id].pos[0], z: B.z + BUILDINGS[id].pos[1] });
-    const targets = { 2: bpos('sales'), 3: bpos('storage'), 4: bpos('workshop'), 5: bpos('workshop'), 6: bpos('crusher'), 7: W.entrance, 9: bpos('sales'), 10: bpos('purifier') };
+    const targets = { 2: bpos('sales'), 3: bpos('storage'), 4: bpos('workshop'), 5: bpos('workshop'), 6: bpos('crusher'), 7: bpos('barracks'), 8: W.entrance, 10: bpos('sales'), 11: bpos('purifier') };
     this.objTarget = targets[i] || null;
   }
 
@@ -355,6 +379,7 @@ export class Game {
     this.props.update(dt);
     this.discoveries.update(dt, this.player.pos);
     this.base.update(dt, cam.position);
+    this.agents.update(dt, cam.position);
     this.env.update(cam.position);
     this.chunks.updateVisibility(cam.position);
     this.r.vmCamera.position.set(0, 0, 0);
@@ -423,6 +448,8 @@ export class Game {
     // periodic systems
     this.prodTimer += dt;
     if (this.prodTimer > 1) {
+      this.workers.tick(this.prodTimer);
+      this.workers.w.last = Date.now();
       this.prodTimer = 0;
       this.eco.tickProduction();
       this.ui.refreshPanel(['building', 'base']);

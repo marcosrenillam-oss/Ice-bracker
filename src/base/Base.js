@@ -129,7 +129,7 @@ export class Base {
     this.tower = add(radioTower(), 5, -19.5);
     add(crate(), -4, 15, 0.3); add(crate(0.8), -3.2, 15.6, 0.8); add(barrel(), 3.5, 15.2); add(barrel(), 4.2, 14.6);
     add(crate(), 18, 5, 0.5); add(barrel(), -18.5, 5.5);
-    add(fence(8), -6, 19, 0.1); add(fence(8), 7, 19, -0.1);
+    add(fence(8), 7, 19, -0.1);
     // welcome sign at the plaza entrance
     const s = textSprite(['ICE BREAKER', this.ctx.i18n.t('base.hq')], { scale: 2.6 });
     s.position.copy(this.world(0, -19.5)); s.position.y += 7;

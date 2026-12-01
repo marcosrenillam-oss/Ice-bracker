@@ -21,6 +21,11 @@ export const BUILDINGS = {
     levels: [{ coins: 300, common_ice: 20 }, { coins: 2600, mineral: 30, pure_ice: 15 }, { coins: 9000, gold: 15, metal_ingot: 12 }],
     effect: [1, 2, 3],
   },
+  barracks: {
+    pos: [-9, 17], rot: 0, size: [6, 4], requires: { storage: 1 },
+    levels: [{ coins: 500, common_ice: 60 }, { coins: 2600, ice_block: 30, mineral: 30 }, { coins: 9000, metal_ingot: 15, premium_ice: 10 }],
+    effect: [2, 4, 7], // worker capacity
+  },
   crusher: {
     pos: [-10, -12], rot: 0, size: [4, 4], requires: { storage: 1 },
     levels: [{ coins: 700, mineral: 20 }, { coins: 2400, mineral: 35, ice_block: 20 }, { coins: 7000, metal_ingot: 10 }],
@@ -43,5 +48,5 @@ export const BUILDINGS = {
     conveyorTo: [-4.2, -11.2],
   },
 };
-export const BUILDING_ORDER = ['cabin', 'sales', 'storage', 'workshop', 'crusher', 'purifier', 'smelter'];
+export const BUILDING_ORDER = ['cabin', 'sales', 'storage', 'workshop', 'barracks', 'crusher', 'purifier', 'smelter'];
 export const PRODUCERS = ['crusher', 'purifier', 'smelter'];

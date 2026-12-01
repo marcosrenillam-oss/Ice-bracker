@@ -93,6 +93,7 @@ export function buildModel(id, level = 1) {
     case 'crusher': crusher(g, level); break;
     case 'purifier': purifier(g, level); break;
     case 'smelter': smelter(g, level); break;
+    case 'barracks': barracks(g, level); break;
     default: box(g, 3, 3, 3, M.concrete, 0, 1.5, 0);
   }
   return g;
@@ -307,6 +308,32 @@ function smelter(g, level) {
   sign.position.set(0, 4.3, 0.6); g.add(sign);
   g.userData.output = new THREE.Vector3(0, 0.9, 1.9);
   g.userData.lights.push({ pos: new THREE.Vector3(0, 1.4, 2.2), color: 0xff6a20, intensity: 8, dist: 10 });
+}
+
+function barracks(g, level) {
+  const W = 5.8, D = 3.6, H = 2.5;
+  box(g, W + 0.6, 0.25, D + 1.4, M.concrete, 0, 0.12, 0.4);
+  // insulated modular units
+  box(g, W, H, D, M.navy, 0, 0.25 + H / 2, 0);
+  for (let i = 0; i < 3; i++) box(g, 0.08, H, D + 0.04, M.dark, -W / 2 + (i + 1) * (W / 4), 0.25 + H / 2, 0);
+  box(g, W + 0.3, 0.2, D + 0.4, M.steel, 0, 0.25 + H + 0.1, 0);
+  snowCap(g, W + 0.2, D + 0.3, 0, 0.25 + H + 0.26, 0);
+  for (const x of [-2.1, -0.7, 0.7, 2.1]) {
+    if (x > 1.5 && level < 2) continue;
+    box(g, 0.7, 0.55, 0.06, M.win, x, 1.7, D / 2 + 0.03);
+  }
+  box(g, 0.9, 1.9, 0.08, M.orange, -2.1 + (level >= 2 ? 0 : 1.4), 1.2, D / 2 + 0.05).position.x = 1.4;
+  box(g, 1.4, 0.1, 0.9, M.dark, 1.4, 2.35, D / 2 + 0.45);
+  // stairs + rail
+  box(g, 1.2, 0.18, 0.5, M.steel, 1.4, 0.3, D / 2 + 0.55);
+  // pipes and vent units on the roof
+  box(g, 0.8, 0.5, 0.6, M.steel, -1.6, H + 0.65, -0.4);
+  cyl(g, 0.08, 0.08, 1.2, M.steel, 2.2, H + 0.9, -1, 8);
+  const sign = textSprite([`ALOJAMIENTO · CREW  ${'I'.repeat(level)}`], { scale: 2.4, height: 110 });
+  sign.position.set(0, H + 1.4, D / 2 + 0.2); g.add(sign);
+  const gl = glowSprite(0xffa040, 2.2, 0.8); gl.position.set(1.4, 2.5, D / 2 + 0.6); g.add(gl);
+  g.userData.lights.push({ pos: new THREE.Vector3(1.4, 2.4, D / 2 + 1.2), color: 0xffa050, intensity: 7, dist: 10 });
+  g.userData.smoke = new THREE.Vector3(2.2, H + 1.6, -1);
 }
 
 // ------------------------------------------------------------------ plot

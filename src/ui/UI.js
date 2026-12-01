@@ -5,6 +5,7 @@ import { TOOLS, TOOL_ORDER } from '../data/tools.js';
 import { BUILDINGS, BUILDING_ORDER, PRODUCERS } from '../data/buildings.js';
 import { COLLECTION, COLLECTION_CATEGORIES, RARITY_COLOR } from '../data/collection.js';
 import { MATERIALS } from '../data/materials.js';
+import { JOBS, JOB_ORDER, XP_PER_LEVEL, MAX_LEVEL } from '../data/workers.js';
 import { bus } from '../core/events.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -445,6 +446,7 @@ export class UI {
       if (id === 'sales') return t('b.effect.sales', { v: B.effect[l - 1].toFixed(2) });
       if (id === 'storage') return t('b.effect.storage', { v: this.num(B.effect[l - 1]) });
       if (id === 'workshop') return t('b.effect.workshop', { v: B.effect[l - 1] });
+      if (id === 'barracks') return t('b.effect.barracks', { v: B.effect[l - 1] });
       return t('b.effect.producer', { v: B.effect[l - 1] });
     };
     const upgrade = `<div class="card ${maxed ? 'done' : 'hl'}"><div class="main">
@@ -457,6 +459,7 @@ export class UI {
     else if (id === 'storage') body = this.storageBody();
     else if (id === 'workshop') body = this.workshopBody();
     else if (id === 'cabin') body = this.cabinBody();
+    else if (id === 'barracks') body = this.barracksBody();
     else if (PRODUCERS.includes(id)) body = this.producerBody(id);
     const tabs = id === 'sales' ? `<div class="tabs">${['sell', 'contracts', 'auto'].map((k) => `<button class="tab ${this.salesTab === k ? 'on' : ''}" data-act="salestab" data-tab="${k}">${t('sales.tab' + k[0].toUpperCase() + k.slice(1))}</button>`).join('')}</div>` : '';
     return `<div class="panel">${this.head(t('b.' + id), ICON.factory, `<span class="lvl">${t('b.level')} ${lvl}</span>`)}${tabs}
@@ -549,6 +552,40 @@ export class UI {
     }).join('')}</div>`;
   }
 
+  barracksBody() {
+    const t = (k, v) => this.t(k, v);
+    const W = this.g.workers, eco = this.eco;
+    W.refreshCandidates();
+    const list = W.w.list;
+    const rates = W.rates();
+    const rateHTML = Object.keys(rates).map((r) => `<span><img src="${this.icon(r)}" alt="">${rates[r].toFixed(1)}${t('wk.perMin')}</span>`).join('');
+    const team = list.length ? list.map((w) => {
+      const need = XP_PER_LEVEL[w.level] || 0;
+      const xpPct = w.level >= MAX_LEVEL ? 100 : Math.min(100, ((w.xp || 0) / need) * 100);
+      const cost = W.trainCost(w);
+      const jobs = JOB_ORDER.map((j) => `<button class="${w.job === j ? 'on' : ''}" data-act="assign" data-id="${w.id}" data-job="${j}" ${W.canDoJob(j) ? '' : 'disabled style="opacity:.35"'}>${t('job.' + j)}</button>`).join('');
+      return `<div class="card"><div class="ic" style="display:grid;place-items:center"><div style="width:40px;height:40px;border-radius:50%;background:#${w.jacket.toString(16).padStart(6, '0')};border:3px solid #${JOBS[w.job].color.toString(16).padStart(6, '0')}"></div></div>
+        <div class="main"><div class="title">${w.name} <span class="lvl" style="font-size:14px;color:var(--muted)">· ${t('wk.level')} ${w.level}</span></div>
+        <div class="sub">${t('jobd.' + w.job)}</div>
+        <div class="sub">${t('wk.prod')}: <b>×${W.productivity(w).toFixed(2)}</b>${w.talent ? ` · ${t('wk.talent')} +${Math.round(w.talent * 100)}%` : ''}</div>
+        <div class="progress" title="${t('wk.xp')}"><i style="width:${xpPct}%;background:linear-gradient(90deg,var(--cyan),var(--ice))"></i></div>
+        <div class="seg" style="margin-top:6px;flex-wrap:wrap">${jobs}</div></div>
+        ${w.level < MAX_LEVEL ? `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">${this.costHTML(cost)}<button class="btn small ${W.canTrain(w) ? 'primary' : ''}" data-act="train" data-id="${w.id}" ${W.canTrain(w) && eco.canAfford(cost) ? '' : 'disabled'}>${t('wk.train')}</button></div>` : `<span class="badge" style="background:rgba(255,181,71,.15);color:var(--orange-hi)">MAX</span>`}</div>`;
+    }).join('') : `<p class="note">${t('wk.none')}</p>`;
+    const left = Math.max(0, W.w.next - Date.now());
+    const mm = String(Math.floor(left / 60000)).padStart(2, '0'), ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
+    const full = list.length >= W.capacity();
+    const cands = W.w.candidates.map((c) => `<div class="card"><div class="ic" style="display:grid;place-items:center"><div style="width:40px;height:40px;border-radius:50%;background:#${c.jacket.toString(16).padStart(6, '0')};border:3px solid #${c.helmet.toString(16).padStart(6, '0')}"></div></div>
+      <div class="main"><div class="title">${c.name}</div><div class="sub">${t('job.' + c.job)} · ${t('wk.level')} ${c.level}${c.talent ? ` · ${t('wk.talent')} +${Math.round(c.talent * 100)}%` : ''}</div></div>
+      <button class="btn primary small" data-act="hire" data-id="${c.id}" ${full || this.s.money < W.nextHireCost() ? 'disabled' : ''}>${t('wk.hire')} · ${this.num(W.nextHireCost())}</button></div>`).join('');
+    return `<div class="row between" style="margin-bottom:6px"><div class="section-title" style="margin:0">${t('wk.team')} ${list.length}/${W.capacity()}</div>
+        ${rateHTML ? `<div class="cost" style="margin:0">${t('wk.output')}: ${rateHTML}</div>` : ''}</div>
+      <div class="list">${team}</div>
+      <div class="row between"><div class="section-title">${t('wk.candidates')}</div><div class="timer">${ICON.clock.replace('<svg', '<svg width="16" height="16"')} ${t('wk.newIn')} ${mm}:${ss}</div></div>
+      ${full ? `<p class="note" style="color:var(--orange-hi)">${t('wk.full')}</p>` : ''}
+      <div class="list">${cands}</div>`;
+  }
+
   cabinBody() {
     const t = (k, v) => this.t(k, v);
     const st = this.s.stats;
@@ -607,7 +644,11 @@ export class UI {
   p_base() {
     const t = (k, v) => this.t(k, v);
     const eco = this.eco;
-    return `<div class="panel">${this.head(t('base.title'), ICON.factory)}<div class="panel-body"><div class="list">${BUILDING_ORDER.map((id) => {
+    const W = this.g.workers;
+    const rates = W.rates();
+    const crew = `<div class="card hl"><div class="ic" style="color:var(--ice)">${ICON.hand}</div><div class="main"><div class="title">${t('wk.count')}: ${W.w.list.length}/${W.capacity()}</div>
+      <div class="cost">${Object.keys(rates).map((r) => `<span><img src="${this.icon(r)}" alt="">${rates[r].toFixed(1)}${t('wk.perMin')}</span>`).join('') || `<span>${t('wk.none')}</span>`}</div></div></div>`;
+    return `<div class="panel">${this.head(t('base.title'), ICON.factory)}<div class="panel-body"><div class="list">${crew}${BUILDING_ORDER.map((id) => {
       const l = eco.level(id);
       const P = this.s.production[id];
       const status = PRODUCERS.includes(id) && l ? (P && P.running ? `<span class="badge" style="background:rgba(95,209,138,.2);color:var(--good)">${t('prod.running')}</span>` : `<span class="badge" style="background:rgba(255,181,71,.15);color:var(--orange-hi)">${t('prod.idle')}</span>`) : '';
@@ -710,6 +751,9 @@ export class UI {
       case 'equip': g.equip(d.id); this.render(); break;
       case 'accept': if (!eco.acceptContract(+d.id)) g.audio.play('error'); break;
       case 'deliver': g.deliver(+d.id); break;
+      case 'hire': g.hire(+d.id); break;
+      case 'assign': g.workers.assign(+d.id, d.job); break;
+      case 'train': if (!g.workers.train(+d.id)) g.audio.play('error'); break;
       case 'abandon': eco.abandonContract(+d.id); break;
       case 'setv': g.setSetting(d.key, d.v); this.render(); break;
       case 'toggle': g.setSetting(d.key, !g.settings[d.key]); this.render(); break;

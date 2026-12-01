@@ -19,7 +19,7 @@ export function newState() {
     seen: {},
     tools: ['basic_pickaxe'],
     tool: 'basic_pickaxe',
-    buildings: { cabin: 1, sales: 1, storage: 0, workshop: 0, crusher: 0, purifier: 0, smelter: 0 },
+    buildings: { cabin: 1, sales: 1, storage: 0, workshop: 0, crusher: 0, purifier: 0, smelter: 0, barracks: 0 },
     production: {},
     autoSell: { common_ice: { mode: 'keep', min: 0 } },
     contracts: { available: [], active: [], done: 0, nextRefresh: 0, seq: 1 },
@@ -197,7 +197,7 @@ export class Economy {
       let dt = Math.min(OFFLINE_CAP, now - P.last) / 1000;
       P.last = now;
       if (dt <= 0) continue;
-      const cycle = B.effect[l - 1];
+      const cycle = B.effect[l - 1] / (1 + (this.machineBoost || 0));
       P.progress += dt / cycle;
       P.running = false;
       while (P.progress >= 1) {
