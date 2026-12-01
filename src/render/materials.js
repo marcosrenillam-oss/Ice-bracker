@@ -55,12 +55,12 @@ export function createTerrainMaterial(envMap) {
         // ice: layered strata + dark fracture veins + trapped bubbles
         float strata = sin(vWPos.y*2.3 + nA*5.0)*0.5+0.5;
         float vein = 1.0 - smoothstep(0.0, 0.045, abs(ib_vnoise(vWPos*vec3(0.55,0.9,0.55)) - 0.5));
-        vec3 iceC = diffuseColor.rgb * (0.82 + 0.25*strata);
+        vec3 iceC = diffuseColor.rgb * (0.7 + 0.45*strata) * (0.85 + 0.3*nB);
         iceC = mix(iceC, iceC*0.45 + vec3(0.02,0.08,0.16), vein*0.55);
         float bub = step(0.93, ib_hash(floor(vWPos*9.0)));
         iceC += bub * vec3(0.25,0.35,0.4) * 0.35;
         diffuseColor.rgb = mix(diffuseColor.rgb, iceC, iceW*(1.0-snowW));
-        diffuseColor.rgb *= aoW;
+        diffuseColor.rgb *= aoW * mix(1.0, aoW, iceW);
       `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(mix(0.92, 0.16, iceW), 0.8, snowW) + nB*0.1;
@@ -69,7 +69,7 @@ export function createTerrainMaterial(envMap) {
         vec3 vdir = normalize(vViewPosition);
         float fres = pow(1.0 - clamp(dot(normal, vdir), 0.0, 1.0), 3.0);
         // fake subsurface scattering for ice
-        totalEmissiveRadiance += vec3(0.05,0.16,0.3) * iceW * (1.0-snowW) * (0.35 + 0.65*fres) * (0.6 + 0.4*aoW);
+        totalEmissiveRadiance += vec3(0.03,0.11,0.24) * iceW * (1.0-snowW) * (0.15 + 0.85*fres) * aoW * aoW;
         // glowing crystal / mineral veins
         float pulse = 0.75 + 0.25*sin(uTime*1.7 + vWPos.x*0.7 + vWPos.z*0.5);
         vec3 gcol = normalize(vColor.rgb + 0.001) * 1.25;
@@ -176,11 +176,12 @@ export function makeCrackTextures() {
   g.lineCap = 'round';
   g.shadowColor = 'rgba(20,60,110,0.9)';
   g.shadowBlur = 3;
-  const counts = [4, 7, 11];
+  const counts = [5, 9, 14];
   let drawn = 0;
   for (let s = 0; s < 3; s++) {
     for (; drawn < counts[s]; drawn++) {
-      branch(size / 2, size / 2, rnd() * Math.PI * 2, 40 + s * 18 + rnd() * 25, 3.2 - s * 0.6, 1 + s);
+      const a = (drawn * 2.39996) + rnd() * 0.5; // golden-angle spread keeps branches radial
+      branch(size / 2, size / 2, a, 34 + s * 20 + rnd() * 22, 3.2 - s * 0.6, 1 + s);
     }
     // impact frost in the centre
     const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, 18 + s * 10);

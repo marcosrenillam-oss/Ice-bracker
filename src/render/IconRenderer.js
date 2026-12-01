@@ -28,7 +28,7 @@ export function renderIcons(renderer, envMap, size = 128) {
     const c = box.getCenter(new THREE.Vector3());
     const r = box.getSize(new THREE.Vector3()).length() * 0.5;
     obj.position.sub(c);
-    cam.position.set(0.9, 0.7, 1.6).normalize().multiplyScalar(r / Math.sin((cam.fov * Math.PI) / 360) * 1.02);
+    cam.position.set(0.9, 0.7, 1.6).normalize().multiplyScalar(r / Math.sin((cam.fov * Math.PI) / 360) * 0.72);
     cam.lookAt(0, 0, 0);
     renderer.setRenderTarget(rt);
     renderer.clear();

@@ -366,10 +366,10 @@ export class Game {
     const B = this.world.base;
     const cam = this.r.camera;
     const a = this.menuT + 2.2;
-    cam.position.set(B.x + Math.sin(a) * 34, B.y + 13 + Math.sin(this.menuT * 2) * 2, B.z + Math.cos(a) * 34);
-    cam.lookAt(B.x - Math.sin(a) * 10, B.y + 2, B.z - Math.cos(a) * 10);
+    cam.position.set(B.x + Math.sin(a) * 46, B.y + 15 + Math.sin(this.menuT * 2) * 2, B.z + Math.cos(a) * 46);
+    cam.lookAt(B.x, B.y + 3, B.z);
     // shift the view so the logo side stays clear
-    cam.rotateY(0.28);
+    cam.rotateY(0.3);
     this.pickups.update(dt, this.player.pos, () => 0, () => {});
   }
 
