@@ -37,7 +37,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
-  margin: 0; padding: 0; position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden;
+  margin: 0; padding: 0; position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); overflow: hidden;
   background: var(--navy-900); color: var(--white);
   font-family: var(--body); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   overscroll-behavior: none; touch-action: none; -webkit-text-size-adjust: 100%;
@@ -48,7 +48,7 @@ canvas#game { position: fixed; left: 0; top: 0; width: var(--app-w, 100%); heigh
 button { font-family: var(--head); color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 
 /* ---------- rotate hint */
-#rotate-hint { display: none; position: fixed; inset: 0; z-index: 100; background: var(--navy-900); align-items: center; justify-content: center; }
+#rotate-hint { display: none; position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); z-index: 100; background: var(--navy-900); align-items: center; justify-content: center; }
 #rotate-hint .rotate-card { text-align: center; color: var(--ice); font-family: var(--head); font-size: 22px; letter-spacing: .5px; }
 #rotate-hint svg { animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }

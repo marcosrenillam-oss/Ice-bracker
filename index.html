@@ -12,9 +12,19 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="icons/icon-192.png" />
     <title>ICE BREAKER</title>
+    <script>
+      // Size the page to the real screen before anything renders (same rule as src/util/viewport.js).
+      (function () {
+        var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+        var sa = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+        var vv = window.visualViewport, w = vv ? vv.width : innerWidth, h = vv ? vv.height : innerHeight;
+        if (ios && sa) { var p = innerHeight >= innerWidth; w = Math.max(w, p ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height)); h = Math.max(h, p ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)); }
+        var r = document.documentElement.style; r.setProperty('--app-w', Math.round(w) + 'px'); r.setProperty('--app-h', Math.round(h) + 'px');
+      })();
+    </script>
     <style>
-      html, body { margin: 0; position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; background: #050e1e; }
-      #boot { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 80; display: flex; align-items: center; justify-content: center;
+      html, body { margin: 0; position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); overflow: hidden; background: #050e1e; }
+      #boot { position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); z-index: 80; display: flex; align-items: center; justify-content: center;
         background: radial-gradient(ellipse at 50% 120%, #1d4a80 0%, #0a1d3a 45%, #050e1e 100%); color: #f2f8ff; overflow: hidden;
         font-family: 'Barlow Condensed', 'Arial Narrow', -apple-system, system-ui, sans-serif; transition: opacity .6s ease; }
       #boot.out { opacity: 0; pointer-events: none; }

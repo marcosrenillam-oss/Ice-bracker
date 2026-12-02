@@ -4,10 +4,25 @@
 let listeners = [];
 let last = '';
 
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+function standalone() {
+  return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches;
+}
+
 export function viewportSize() {
   const vv = window.visualViewport;
-  const w = Math.round(vv ? vv.width : window.innerWidth);
-  const h = Math.round(vv ? vv.height : window.innerHeight);
+  let w = Math.round(vv ? vv.width : window.innerWidth);
+  let h = Math.round(vv ? vv.height : window.innerHeight);
+  // iOS home-screen app with a translucent status bar: the page is drawn under the status bar, but iOS
+  // reports a height that is short by that amount, which pushed the game up and left a strip at the
+  // bottom. In that mode the real drawable area is the whole physical screen.
+  if (IOS && standalone()) {
+    const portrait = window.innerHeight >= window.innerWidth;
+    const sw = portrait ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    const sh = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    w = Math.max(w, sw);
+    h = Math.max(h, sh);
+  }
   return { w: Math.max(1, w), h: Math.max(1, h) };
 }
 
