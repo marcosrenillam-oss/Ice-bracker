@@ -14,9 +14,9 @@ export class Input {
     el.addEventListener('touchmove', (e) => this.move(e), o);
     el.addEventListener('touchend', (e) => this.end(e), o);
     el.addEventListener('touchcancel', (e) => this.end(e), o);
-    el.addEventListener('mousedown', (e) => { if (!this.enabled) return; this.stick = { id: 'm', ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false }; });
+    el.addEventListener('mousedown', (e) => { if (!this.enabled) return; this.stick = { id: 'm', ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: e.timeStamp || performance.now(), moved: false }; });
     addEventListener('mousemove', (e) => { if (this.stick && this.stick.id === 'm') this.track(e.clientX, e.clientY); });
-    addEventListener('mouseup', () => { if (this.stick && this.stick.id === 'm') this.release(); });
+    addEventListener('mouseup', (e) => { if (this.stick && this.stick.id === 'm') this.release(e.timeStamp); });
     addEventListener('keydown', (e) => { this.keys.add(e.code); if (e.code === 'Space' && this.enabled) { this.taps++; e.preventDefault(); } });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.stick = null; });
@@ -25,7 +25,7 @@ export class Input {
     e.preventDefault();
     if (!this.enabled || this.stick) return;
     const t = e.changedTouches[0];
-    this.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY, t0: performance.now(), moved: false };
+    this.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY, t0: e.timeStamp || performance.now(), moved: false };
   }
   move(e) {
     e.preventDefault();
@@ -43,11 +43,11 @@ export class Input {
   end(e) {
     e.preventDefault();
     if (!this.stick) return;
-    for (const t of e.changedTouches) if (t.identifier === this.stick.id) this.release();
+    for (const t of e.changedTouches) if (t.identifier === this.stick.id) this.release(e.timeStamp);
   }
-  release() {
+  release(ts) {
     const s = this.stick;
-    if (!s.moved && performance.now() - s.t0 < 300 && this.enabled) this.taps++;
+    if (!s.moved && (ts || performance.now()) - s.t0 < 350 && this.enabled) this.taps++;
     this.stick = null;
     this.onStick?.(null);
   }
