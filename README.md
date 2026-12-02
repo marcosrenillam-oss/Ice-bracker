@@ -19,7 +19,7 @@ The game must be served over **HTTPS** for the service worker (offline play) to 
 (enable *Settings → Pages → Source: GitHub Actions* once). Any static HTTPS host works too
 (the build uses relative paths).
 
-Open the URL in **Safari → Share → Add to Home Screen**. The game launches full screen, landscape,
+Open the URL in **Safari → Share → Add to Home Screen**. The game launches full screen, portrait,
 and keeps working offline after the first load. Progress is stored locally in IndexedDB.
 
 ## How it plays (tycoon)
@@ -29,16 +29,18 @@ and keeps working offline after the first load. Progress is stored locally in In
   dug. A depleted node leaves a remnant that grows back and respawns (45 s for ice, longer for rarer ones).
 - **Tap a node** and your miner walks over and works it. **Standing near a zone**, the miner keeps
   harvesting the nearest nodes on its own until the backpack is full.
-- **Walking past the Storage** empties the backpack (before you have one, the Sales station buys it).
+- **Entering the base** empties the backpack into the Storage (before you have one, walking past the Sales station sells it).
+- The base is compact: Storage in the centre, the machine row behind it with short conveyors, and the
+  other buildings around the plaza; resource zones sit right outside the base.
 - **Shop** (big button / top-right): buy and upgrade every building, tools and vehicles. Tap a building in
   the world to open its panel.
 - Unique finds sit inside glittering ice mounds; break them to add them to the collection.
 
-| Action | iPhone (landscape) | Desktop |
+| Action | iPhone (portrait) | Desktop |
 |---|---|---|
-| Move | Left-side virtual joystick | WASD / arrows |
+| Move | Put a finger anywhere and drag (floating joystick) | WASD / arrows |
 | Send the miner / open a building | Tap a node or a building | Click |
-| Rotate / zoom camera | Drag / pinch | Drag, Q / R / mouse wheel |
+| Zoom camera | Pinch with two fingers | Mouse wheel |
 | Shop | Shop button | Wrench button (top right) |
 | Ride / get off | Hand button near vehicles | E |
 | Map / inventory / menu | Top-right buttons | M / Tab / Esc |
@@ -46,7 +48,7 @@ and keeps working offline after the first load. Progress is stored locally in In
 ## What is implemented
 
 **Milestone 1 — Playable core (done)**
-- PWA: manifest (fullscreen, landscape), service worker precache, iOS meta tags, icons, rotate-to-landscape hint.
+- PWA: manifest (fullscreen, portrait), service worker precache, iOS meta tags, icons, rotate-to-portrait hint.
 - Frozen Valley: 160×64×160 m smooth voxel ice field (surface nets), chunked meshing, ice spires,
   cliffs with overhangs, a frozen lake, natural worm caves, a hidden crystal chamber behind the north
   cliff and a deep ancient grotto; layered materials (snow → ice → compact ice → ancient ice → bedrock,

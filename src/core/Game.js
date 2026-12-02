@@ -420,9 +420,9 @@ export class Game {
     if (!this.eco.level('storage')) return;
     const r = this.eco.deposit();
     const n = Object.values(r.moved).reduce((a, b) => a + b, 0);
-    if (n) { this.audio.play('deposit'); this.ui.toast(this.i18n.t('storage.deposited', { n }), 'good'); }
+    if (n) { this.audio.play('deposit'); this.ui.toast(this.i18n.t('storage.deposited', { n }), 'good', 'dep'); }
     if (r.earned) { this.audio.play('coins'); this.ui.toast(this.i18n.t('storage.autoSold', { n: this.i18n.num(r.earned) }), 'good'); this.onSale(); }
-    if (r.overflow) this.ui.toast(this.i18n.t('storage.full'), 'warn');
+    if (r.overflow) this.ui.toast(this.i18n.t('storage.full'), 'warn', 'stfull');
     this.save(false);
   }
   onSale() { this.state.objectives.sold = true; this.updateObjective(); }
@@ -777,10 +777,18 @@ export class Game {
       const veh = this.vehicles.get(this.ride);
       const D = VEHICLES[this.ride], lvl = s.vehicles[this.ride].level || 1;
       const vmax = D.speed[lvl - 1] * (1 + this.researchBonus('vehicle'));
-      veh.update(dt, inp, vmax);
+      // tycoon driving: the vehicle heads where you drag, like the character
+      const mx = inp.move.x, my = inp.move.y, mag = Math.min(1, Math.hypot(mx, my));
+      let vin = { ...inp, move: { x: 0, y: 0 } };
+      if (mag > 0.1) {
+        const sy = Math.sin(this.rig.yaw), cy = Math.cos(this.rig.yaw);
+        const wx = -sy * my + cy * mx, wz = -cy * my - sy * mx;
+        let diff = Math.atan2(wx, wz) - veh.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        vin = { ...inp, move: { x: Math.max(-1, Math.min(1, -diff * 1.6)), y: Math.abs(diff) < 1.9 ? mag : mag * 0.25 } };
+      }
+      veh.update(dt, vin, vmax);
       this.player.pos.copy(veh.pos);
       this.rig.input(inp.look, inp.zoom);
-      this.rig.follow(veh.yaw + Math.PI, dt);
       const camDist = this.rig.dist;
       this.rig.dist = Math.max(camDist, veh.obj.userData.cam.dist * 1.3);
       this.rig.update(dt, veh.pos, this.r.camera, null);
@@ -818,7 +826,8 @@ export class Game {
       if (this._dropT <= 0 && this.world.base && this.eco.total('backpack') > 0) {
         this._dropT = 1;
         const near = (id) => this.base.nodes[id]?.level && this.base.nodes[id].pos.distanceTo(P.pos) < 7.5;
-        if (this.eco.level('storage') && near('storage')) this.deposit();
+        // entering the base is enough: the crew unloads the backpack into the storage
+        if (this.eco.level('storage') && this.base.inBase(P.pos)) this.deposit();
         else if (!this.eco.level('storage') && near('sales')) {
           const n = this.eco.sellAll('backpack');
           if (n) { this.audio.play('coins'); this.ui.toast(this.i18n.t('sales.earned', { n: this.i18n.num(n) }), 'good'); this.onSale(); }

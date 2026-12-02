@@ -6,10 +6,10 @@ export class CameraRig {
   constructor(field) {
     this.field = field;
     this.yaw = 0;           // camera azimuth (camera sits at focus + (sin yaw, cos yaw) * horizontal distance)
-    this.pitch = 0.72;      // elevation angle
-    this.dist = 13;
-    this.minDist = 7;
-    this.maxDist = 32;
+    this.pitch = 0.88;      // elevation angle (fixed diagonal tycoon view)
+    this.dist = 17;
+    this.minDist = 9;
+    this.maxDist = 34;
     this.focus = new THREE.Vector3();
     this.lastManual = -10;
     this.time = 0;
@@ -38,7 +38,9 @@ export class CameraRig {
   update(dt, target, cam, shake) {
     this.time += dt;
     this.focus.lerp(target, Math.min(1, dt * 9));
-    const h = Math.cos(this.pitch) * this.dist, v = Math.sin(this.pitch) * this.dist;
+    // portrait screens are narrow: pull back so the same area of the world stays visible
+    const dist = this.dist * (cam.aspect < 1 ? 1.4 : 1);
+    const h = Math.cos(this.pitch) * dist, v = Math.sin(this.pitch) * dist;
     const look = this._p.copy(this.focus); look.y += 1.1;
     const want = new THREE.Vector3(look.x + Math.sin(this.yaw) * h, look.y + v, look.z + Math.cos(this.yaw) * h);
     // pull the camera in front of any ice between it and the player

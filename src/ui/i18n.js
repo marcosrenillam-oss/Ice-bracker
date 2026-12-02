@@ -1,6 +1,6 @@
 // Localisation: Spanish (default) and English.
 const ES = {
-  rotate: 'Gira el dispositivo a horizontal',
+  rotate: 'Gira el dispositivo a vertical',
   tagline: 'EXPLORA · ROMPE · CONSTRUYE · DESCUBRE',
   'menu.continue': 'Continuar', 'menu.new': 'Nueva partida', 'menu.settings': 'Configuración', 'menu.credits': 'Créditos',
   'menu.install': 'Instalar en iPhone',
@@ -299,7 +299,7 @@ const ES = {
 };
 
 const EN = {
-  rotate: 'Rotate your device to landscape',
+  rotate: 'Rotate your device to portrait',
   tagline: 'EXPLORE · BREAK · BUILD · DISCOVER',
   'menu.continue': 'Continue', 'menu.new': 'New game', 'menu.settings': 'Settings', 'menu.credits': 'Credits',
   'menu.install': 'Install on iPhone',

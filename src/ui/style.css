@@ -52,7 +52,7 @@ button { font-family: var(--head); color: inherit; border: 0; background: none; 
 #rotate-hint .rotate-card { text-align: center; color: var(--ice); font-family: var(--head); font-size: 22px; letter-spacing: .5px; }
 #rotate-hint svg { animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
-@media (orientation: portrait) and (max-width: 900px) { #rotate-hint { display: flex; } }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { #rotate-hint { display: flex; } }
 
 /* ---------- buttons */
 .btn {
@@ -211,7 +211,7 @@ button { font-family: var(--head); color: inherit; border: 0; background: none; 
 .x { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,.05); }
 .x svg { width: 20px; height: 20px; }
 .panel-body { padding: 12px 16px 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; flex: 1; min-height: 0; }
-.tabs { display: flex; gap: 4px; padding: 8px 16px 0; }
+.tabs { display: flex; gap: 4px; padding: 8px 16px 0; flex: none; }
 .tab { padding: 8px 16px; border-radius: 9px 9px 0 0; font-family: var(--head); font-size: 17px; font-weight: 600; color: var(--muted); background: rgba(255,255,255,.03); border: 1px solid transparent; border-bottom: 0; }
 .tab.on { color: var(--white); background: linear-gradient(180deg, rgba(79,216,255,.3), rgba(79,216,255,.08)); border-color: var(--line-hi); }
 .split { display: grid; grid-template-columns: 1fr 230px; gap: 14px; }
@@ -318,3 +318,40 @@ button { font-family: var(--head); color: inherit; border: 0; background: none; 
 .act-shop { flex-direction: column; gap: 0; }
 .act-shop svg { width: 40%; height: 40%; }
 .act-shop .shop-lbl { font-family: var(--head); font-size: 13px; font-weight: 700; letter-spacing: .5px; margin-top: -4px; }
+
+/* ---------- portrait tycoon layout (primary on phones) */
+.joy-hint { display: none !important; }
+.toolbar { display: none !important; }
+@media (orientation: portrait) {
+  .compass { display: none; }
+  .res-bar { gap: 5px; }
+  .pill { font-size: 16px; min-width: 0; padding: 3px 10px 3px 5px; }
+  .pill img, .pill .ic { width: 20px; height: 20px; }
+  .pill.bag .meter { width: 40px; }
+  .top-right { gap: 6px; }
+  .top-right .icon-btn { width: 40px; height: 40px; border-radius: 11px; }
+  .top-right .icon-btn svg { width: 21px; height: 21px; }
+  .objective { top: calc(var(--st) + 82px); left: var(--sl); right: auto; max-width: min(62vw, 300px); padding: 6px 10px; }
+  .objective .t { font-size: 13px; }
+  .target-info { top: calc(var(--st) + 150px); }
+  .toasts { top: calc(var(--st) + 52px); }
+  .toast { font-size: 15px; max-width: 86vw; }
+  .feed { bottom: calc(var(--sb) + 110px); }
+  .actions { width: 200px; height: 220px; right: var(--sr); bottom: calc(var(--sb) + 6px); }
+  .act-mine { width: 84px; height: 84px; right: 0; bottom: 0; }
+  .act-use { right: 8px; bottom: 100px; width: 66px; height: 66px; }
+  #overlay { align-items: flex-end; padding: calc(var(--st) + 40px) 0 0 0; }
+  .panel, .panel.narrow { width: 100%; max-height: 100%; border-radius: 18px 18px 0 0; border-bottom: 0; padding-bottom: var(--sb); }
+  .panel .discovery, .panel .confirm { padding-bottom: calc(var(--sb) + 10px); }
+  .tabs { overflow-x: auto; }
+  .tab { white-space: nowrap; padding: 8px 12px; font-size: 16px; }
+  .card { flex-wrap: wrap; }
+  .card .main { min-width: 60%; }
+  .card > div:last-child:not(.main):not(.ic) { flex-direction: row !important; width: 100%; justify-content: flex-end; }
+  .world-map { min-height: 300px; }
+  #menu { background: linear-gradient(180deg, rgba(5,14,30,0) 30%, rgba(5,14,30,.75) 62%, rgba(5,14,30,.92) 100%); }
+  .menu-left { width: 100%; padding: calc(var(--st) + 10px) 22px calc(var(--sb) + 18px); justify-content: flex-end; align-items: center; text-align: center; }
+  .logo { font-size: clamp(54px, 15vw, 84px); }
+  .menu-buttons { max-width: 360px; width: 100%; }
+  .menu-buttons .btn { justify-content: center; }
+}

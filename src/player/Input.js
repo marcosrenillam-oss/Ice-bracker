@@ -66,9 +66,7 @@ export class Input {
     window.addEventListener('mousemove', (e) => {
       const d = this.drag;
       if (!this.enabled || !d) return;
-      const dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) d.moved = true;
-      if (d.moved) { this.look.x += dx * 1.4; this.look.y += dy * 1.4; }
       d.x = e.clientX; d.y = e.clientY;
     });
     window.addEventListener('mouseup', (e) => {
@@ -81,18 +79,21 @@ export class Input {
 
   isTouchEvent(e) { return e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents; }
 
+  // Tycoon touch scheme: the first finger anywhere is a floating joystick (drag to walk);
+  // a quick touch without dragging is a tap; a second finger switches to pinch-zoom.
   touchStart(e) {
     e.preventDefault();
     if (!this.enabled) return;
-    const w = window.visualViewport ? window.visualViewport.width : window.innerWidth;
     for (const t of e.changedTouches) {
-      if (t.clientX < w * 0.4 && !this.joy) {
-        this.joy = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY, t0: performance.now(), moved: false };
-        this.onJoystick?.(this.joy, true);
-      } else {
-        this.touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t0: performance.now(), moved: false });
-        if (this.touches.size === 2) this.pinchDist = this.pinchSpan();
-      }
+      this.touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t0: performance.now(), moved: false });
+    }
+    if (this.touches.size >= 2) {
+      if (this.joy) { this.joy = null; this.onJoystick?.(null, false); }
+      this.pinchDist = this.pinchSpan();
+      for (const o of this.touches.values()) o.moved = true;
+    } else if (!this.joy) {
+      const t = e.changedTouches[0];
+      this.joy = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY, t0: performance.now(), moved: false, shown: false };
     }
   }
 
@@ -104,41 +105,33 @@ export class Input {
   touchMove(e) {
     e.preventDefault();
     for (const t of e.changedTouches) {
+      const tt = this.touches.get(t.identifier);
+      if (tt) { tt.x = t.clientX; tt.y = t.clientY; if (Math.hypot(tt.x - tt.sx, tt.y - tt.sy) > 10) tt.moved = true; }
       if (this.joy && t.identifier === this.joy.id) {
         this.joy.x = t.clientX; this.joy.y = t.clientY;
         if (Math.hypot(this.joy.x - this.joy.ox, this.joy.y - this.joy.oy) > 10) this.joy.moved = true;
         const dx = this.joy.x - this.joy.ox, dy = this.joy.y - this.joy.oy;
         const l = Math.hypot(dx, dy), R = this.joyRadius;
-        if (l > R * 1.6) { this.joy.ox += (dx / l) * (l - R * 1.6); this.joy.oy += (dy / l) * (l - R * 1.6); }
-        this.onJoystick?.(this.joy, true);
-        continue;
+        if (l > R * 1.4) { this.joy.ox += (dx / l) * (l - R * 1.4); this.joy.oy += (dy / l) * (l - R * 1.4); }
+        if (this.joy.moved) this.onJoystick?.(this.joy, true);
       }
-      const tt = this.touches.get(t.identifier);
-      if (!tt) continue;
-      const dx = t.clientX - tt.x, dy = t.clientY - tt.y;
-      tt.x = t.clientX; tt.y = t.clientY;
-      if (Math.hypot(tt.x - tt.sx, tt.y - tt.sy) > 10) tt.moved = true;
-      if (this.touches.size >= 2) {
-        const d = this.pinchSpan();
-        this.zoom *= d / (this.pinchDist || d);
-        this.pinchDist = d;
-        for (const o of this.touches.values()) o.moved = true;
-      } else if (tt.moved) {
-        this.look.x += dx * 1.6; this.look.y += dy * 1.6;
-      }
+    }
+    if (this.touches.size >= 2) {
+      const d = this.pinchSpan();
+      this.zoom *= d / (this.pinchDist || d);
+      this.pinchDist = d;
     }
   }
 
   touchEnd(e) {
     e.preventDefault();
     for (const t of e.changedTouches) {
-      if (this.joy && t.identifier === this.joy.id) {
-        // a quick touch that never became a drag is a tap, even on the joystick side
-        if (!this.joy.moved && performance.now() - this.joy.t0 < 320 && this.enabled) this.taps.push({ x: t.clientX, y: t.clientY });
-        this.joy = null; this.onJoystick?.(null, false); continue;
-      }
       const tt = this.touches.get(t.identifier);
-      if (tt && !tt.moved && performance.now() - tt.t0 < 320 && this.touches.size === 1 && this.enabled) this.taps.push({ x: tt.x, y: tt.y });
+      if (this.joy && t.identifier === this.joy.id) {
+        if (!this.joy.moved && performance.now() - this.joy.t0 < 320 && this.enabled) this.taps.push({ x: t.clientX, y: t.clientY });
+        this.joy = null; this.onJoystick?.(null, false);
+      }
+      void tt;
       this.touches.delete(t.identifier);
       if (this.touches.size === 2) this.pinchDist = this.pinchSpan();
     }
@@ -186,8 +179,6 @@ export class Input {
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
       this.sprint = this.keys.has('ShiftLeft');
-      if (this.keys.has('KeyQ')) this.look.x -= 6;
-      if (this.keys.has('KeyR')) this.look.x += 6;
     }
     this.move.x = mx; this.move.y = my;
     const s = 0.0021 * this.sensitivity;

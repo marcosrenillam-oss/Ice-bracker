@@ -5,7 +5,7 @@ import { MAT } from '../data/materials.js';
 
 export const VALLEY = {
   sx: 160, sy: 64, sz: 160,
-  base: { x: 80, z: 82, y: 26.4, r: 30 },
+  base: { x: 80, z: 82, y: 26.4, r: 27 },
   lake: { x: 120, z: 46, r: 17, y: 22.3 },
 };
 
@@ -167,11 +167,11 @@ export function generateValley(seed = 1337) {
     for (const [type, n] of list) placeIn(id, type, n, cx, cz, r);
     zones.push({ id, x: cx, z: cz, y: surfaceY(cx, cz) });
   };
-  Z('ice_field', base.x + 36, base.z + 4, 9, [['ice_boulder', 14]]);
+  Z('ice_field', base.x + 2, base.z + 39, 9, [['ice_boulder', 16]]);
   Z('crystal_grove', 62, 44, 8, [['crystal_cluster', 10], ['ice_boulder', 3]]);
-  Z('quarry', base.x - 38, base.z + 6, 9, [['mineral_rock', 12], ['ice_boulder', 3]]);
+  Z('quarry', base.x - 37, base.z + 4, 8, [['mineral_rock', 12], ['ice_boulder', 3]]);
   Z('pinnacles', 112, 122, 10, [['ice_boulder', 8], ['crystal_cluster', 4], ['mineral_rock', 3]]);
-  Z('north_ice', base.x + 4, base.z - 44, 8, [['ice_boulder', 9], ['mineral_rock', 3]]);
+  Z('north_ice', base.x + 36, base.z + 2, 8, [['ice_boulder', 10], ['crystal_cluster', 3], ['mineral_rock', 2]]);
   // lake ice slabs
   zones.push({ id: 'frozen_lake', x: lake.x, z: lake.z, y: lake.y });
   for (let k = 0; k < 10; k++) {
@@ -228,6 +228,6 @@ export function generateValley(seed = 1337) {
     if (v < 0.6) b.y -= 1.2;
   }
 
-  const spawn = { x: base.x + 2, y: base.y + 1.8, z: base.z + 14, yaw: Math.PI };
+  const spawn = { x: base.x, y: base.y + 1.8, z: base.z + 5, yaw: 0 };
   return { field, props, trees, buried, spawn, base, lake, chamber, grotto, zones, entrance: { x: ent.x, y: h0, z: ent.z } };
 }

@@ -130,19 +130,19 @@ export class Base {
     this.lamps = [];
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.5;
-      this.lamps.push(add(lampPost(), Math.cos(a) * 6.5, Math.sin(a) * 6.5, -a));
+      this.lamps.push(add(lampPost(), Math.cos(a) * 5.2, 3 + Math.sin(a) * 5.2, -a));
     }
-    this.tower = add(radioTower(), 5, -19.5);
+    this.tower = add(radioTower(), 24, -21);
     const props = new THREE.Group();
     const addP = (obj, x, z, ry = 0) => { obj.position.set(x, 0, z); obj.rotation.y = ry; props.add(obj); };
-    addP(crate(), -4, 15, 0.3); addP(crate(0.8), -3.2, 15.6, 0.8); addP(barrel(), 3.5, 15.2); addP(barrel(), 4.2, 14.6);
-    addP(crate(), 18, 5, 0.5); addP(barrel(), -18.5, 5.5);
+    addP(crate(), -6, -3, 0.3); addP(crate(0.8), -6.8, -2.2, 0.8); addP(barrel(), 6.2, -3.2); addP(barrel(), 6.9, -2.4);
+    addP(crate(), 12, 7, 0.5); addP(barrel(), -12, 7);
     mergeStatic(props);
     props.position.copy(this.world(0, 0));
     this.group.add(props);
     // welcome sign at the plaza entrance
     const s = textSprite(['ICE BREAKER', this.ctx.i18n.t('base.hq')], { scale: 2.6 });
-    s.position.copy(this.world(0, -19.5)); s.position.y += 7;
+    s.position.copy(this.world(0, -26)); s.position.y += 6;
     this.group.add(s);
     // plaza ground decal (darker packed snow)
     const plaza = new THREE.Mesh(new THREE.CircleGeometry(10, 40), new THREE.MeshStandardMaterial({ color: 0xbec8d6, roughness: 0.95, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));

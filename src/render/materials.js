@@ -112,7 +112,7 @@ export function applySurface(material, kind) {
         ${kind === 'paint' ? 'pat = 0.9 + 0.15 * dt.b; pat *= mix(0.8, 1.0, smoothstep(0.1, 0.4, dt.g));' : ''}
         diffuseColor.rgb *= pat;
         // snow dust settles on upward faces
-        float snowUp = smoothstep(0.55, 0.95, vWN.y) * smoothstep(0.35, 0.65, dt.b);
+        float snowUp = smoothstep(0.55, 0.95, vWN.y) * (0.55 + 0.45 * smoothstep(0.3, 0.7, dt.r));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), snowUp * 0.7);
       `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
