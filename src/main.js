@@ -1,14 +1,24 @@
-import './ui/style.css';
-import { Game } from './core/Game.js';
-import { initViewport } from './util/viewport.js';
+// ABISAL entry point: sizes the page, boots the game behind the loading screen, then hands over to the UI.
+import '@fontsource/exo-2/600.css';
+import '@fontsource/exo-2/700.css';
+import '@fontsource/exo-2/800.css';
+import { initViewport } from './engine/viewport.js';
+import { Loader } from './engine/loader.js';
+import { Game } from './game/Game.js';
+import { UI } from './ui/UI.js';
 
 initViewport();
 
-const game = new Game();
-game.boot().catch((e) => {
-  console.error(e);
-  const el = document.createElement('pre');
-  el.style.cssText = 'position:fixed;inset:20px;color:#fff;background:#0c1d38;padding:16px;z-index:999;white-space:pre-wrap;font:12px monospace;overflow:auto';
-  el.textContent = 'ICE BREAKER failed to start:\n' + (e && e.stack ? e.stack : e);
-  document.body.appendChild(el);
-});
+async function boot() {
+  try {
+    const game = new Game(document.getElementById('game'));
+    await game.init((p, t) => Loader.progress(p, t));
+    new UI(document.getElementById('ui'), game);
+    await Loader.frame();
+    Loader.done();
+  } catch (e) {
+    console.error(e);
+    Loader.progress(1, 'ERROR: ' + (e && e.message ? e.message : e));
+  }
+}
+boot();
