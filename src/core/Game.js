@@ -34,6 +34,7 @@ import { SaveSystem, loadSettings, saveSettings } from '../save/SaveSystem.js';
 import { UI } from '../ui/UI.js';
 import { I18n } from '../ui/i18n.js';
 import { haptic } from '../util/haptics.js';
+import { Loader } from '../ui/Loader.js';
 import { bus } from './events.js';
 
 const AUTOSAVE_MS = 40000;
@@ -65,9 +66,12 @@ export class Game {
 
   // ------------------------------------------------------------------ boot
   async boot() {
-    this.ui.buildMenu(false);
-    this.ui.menuLoading(true);
+    Loader.setLang(this.i18n.lang);
+    Loader.progress(0.05, 'tex');
+    await Loader.frame();
     makeDetailTexture();
+    Loader.progress(0.18, 'sky');
+    await Loader.frame();
     const env = (this.env = new Environment(this.r.renderer, this.r.scene));
     this.applyQuality();
     env.bakeEnvMap();
@@ -77,20 +81,33 @@ export class Game {
     env.buildMountains(80, 80);
     env.buildSnowfall(QUALITY[this.r.quality].snow);
     this.terrainMat = createTerrainMaterial(env.envMap);
+    Loader.progress(0.32, 'icons');
+    await Loader.frame();
     this.icons = renderIcons(this.r.renderer, env.envMap);
     this.vm = new ViewModel(this.r.vmScene);
     this.r.vmScene.environment = env.envMap;
     this.headlamp = new THREE.PointLight(0xfff0d8, 0, 22, 1.4);
     this.r.scene.add(this.headlamp);
-    await new Promise((r) => setTimeout(r, 30));
+    Loader.progress(0.45, 'save');
+    await Loader.frame();
     const saved = await this.saves.load();
     this.hasSave = !!saved;
     this.state = saved || newState();
     this.eco = new Economy(this.state);
+    Loader.progress(0.55, 'world');
+    await Loader.frame();
     this.buildWorld();
+    Loader.progress(0.9, 'base');
+    await Loader.frame();
     this.ui.buildHUD();
     this.ui.buildMenu(this.hasSave);
     this.loop();
+    // compile shaders and warm up the first frames behind the loader
+    this.r.renderer.compile(this.r.scene, this.r.camera);
+    await Loader.frame();
+    Loader.progress(1, 'ready');
+    await new Promise((r) => setTimeout(r, 350));
+    Loader.done();
     window.__game = this; // handy for debugging & automated tests
   }
 
@@ -213,7 +230,7 @@ export class Game {
     if (riding) { vs.region = id; this.dismount(); }
     await this.save(false);
     this.ui.loading(true, this.i18n.t('map.travelling', { name: this.i18n.t('region.' + id) }));
-    await new Promise((r) => setTimeout(r, 60));
+    await Loader.frame(); await Loader.frame();
     this.buildWorld(id);
     const sp = this.world.spawn;
     this.player.setPose(sp.x, sp.y, sp.z, sp.yaw || 0, -0.05);
@@ -270,10 +287,11 @@ export class Game {
       if (!pristine) {
         this.state = newState();
         this.eco = new Economy(this.state);
-        this.ui.menuLoading(true);
-        await new Promise((r) => setTimeout(r, 30));
+        Loader.busy(this.i18n.lang === 'en' ? 'Preparing a new expedition' : 'Preparando una nueva expedición');
+        await Loader.frame(); await Loader.frame();
         this._treeCol = null;
         this.buildWorld();
+        Loader.done();
       }
       const sp = this.world.spawn;
       this.player.setPose(sp.x, sp.y, sp.z, 0, -0.05);

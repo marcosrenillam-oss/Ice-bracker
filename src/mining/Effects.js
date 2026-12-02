@@ -76,7 +76,7 @@ export class Effects {
     this._n = { x: 0, y: 0, z: 0 };
   }
 
-  resize() { this.points.material.uniforms.uScale.value = window.innerHeight * 0.5; }
+  resize() { this.points.material.uniforms.uScale.value = (window.visualViewport ? window.visualViewport.height : window.innerHeight) * 0.5; }
 
   spawnFragments(pos, normal, color, count, size = 0.09, speed = 4) {
     for (let i = 0; i < count; i++) {

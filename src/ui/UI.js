@@ -1,5 +1,6 @@
 // HTML interface: main menu, HUD, contextual panels. All data shown here is read from live game state.
 import { ICON } from './icons.js';
+import { Loader } from './Loader.js';
 import { RESOURCES, RESOURCE_ORDER } from '../data/resources.js';
 import { TOOLS, TOOL_ORDER } from '../data/tools.js';
 import { BUILDINGS, BUILDING_ORDER, PRODUCERS, POWER_USE } from '../data/buildings.js';
@@ -78,12 +79,7 @@ export class UI {
     });
     this.root.appendChild(el);
   }
-  loading(on, text = '') {
-    let el = $('#loading');
-    if (!el) { el = h('<div id="loading"><div class="menu-loading"><span class="txt"></span><div class="bar"><i></i></div></div></div>'); this.root.appendChild(el); }
-    el.querySelector('.txt').textContent = text;
-    el.classList.toggle('on', on);
-  }
+  loading(on, text = '') { if (on) Loader.busy(text); else Loader.done(); }
   hideMenu() { $('#menu')?.classList.add('hidden'); }
   showMenu(hasSave) { this.buildMenu(hasSave); }
   menuLoading(on) {

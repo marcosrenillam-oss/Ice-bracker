@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GradeShader } from './materials.js';
+import { viewportSize, onViewportChange } from '../util/viewport.js';
 
 export const QUALITY = {
   low: { pixelRatio: 1.0, shadows: false, shadowSize: 0, bloom: false, draw: 95, snow: 900 },
@@ -34,9 +35,7 @@ export class Renderer {
     this.quality = 'medium';
     this.dynamicScale = 1;
     this.composer = null;
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
-    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
+    onViewportChange(() => this.resize());
   }
 
   setQuality(q) {
@@ -69,7 +68,7 @@ export class Renderer {
   }
 
   resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    const { w, h } = viewportSize();
     const pr = Math.min(window.devicePixelRatio || 1, QUALITY[this.quality].pixelRatio) * this.dynamicScale;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);

@@ -1,5 +1,8 @@
 import './ui/style.css';
 import { Game } from './core/Game.js';
+import { initViewport } from './util/viewport.js';
+
+initViewport();
 
 const game = new Game();
 game.boot().catch((e) => {
