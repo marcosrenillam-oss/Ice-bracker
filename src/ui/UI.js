@@ -28,8 +28,8 @@ export class UI {
     this.throttle = {};
     this.lastObjective = -1;
     this.buildOverlay();
-    bus.on('inventory', () => this.refreshPanel(['inventory', 'building', 'contracts', 'base']));
-    bus.on('money', (e) => { this.refreshPanel(['building', 'contracts', 'base', 'inventory']); if (e && e.delta > 0) this.moneyDelta(e.delta); });
+    bus.on('inventory', () => this.refreshPanel(['inventory', 'building', 'contracts', 'base', 'shop']));
+    bus.on('money', (e) => { this.refreshPanel(['building', 'contracts', 'base', 'inventory', 'shop']); if (e && e.delta > 0) this.moneyDelta(e.delta); });
     bus.on('contracts', () => this.refreshPanel(['contracts', 'building']));
     bus.on('building', () => this.refreshPanel(['building', 'base']));
     bus.on('tools', () => { this.refreshPanel(['building']); this.renderToolbar(); });
@@ -103,6 +103,7 @@ export class UI {
       <div class="objective"><div class="h">${t('obj.title')}</div><div class="t"></div><div class="s"></div></div>
       <div class="compass"><div class="strip"></div><div class="center"></div></div>
       <div class="top-right">
+        <button class="icon-btn" data-act="shop" aria-label="${t('shop.title')}">${ICON.build}</button>
         <button class="icon-btn" data-act="map" aria-label="${t('map.title')}">${ICON.mapi}</button>
         <button class="icon-btn" data-act="inventory" aria-label="${t('pause.inventory')}">${ICON.bag}</button>
         <button class="icon-btn" data-act="menu" aria-label="${t('pause.title')}">${ICON.menu}</button>
@@ -119,7 +120,7 @@ export class UI {
       <div class="actions">
         <button class="act act-use" aria-label="${t('hud.use')}">${ICON.hand}<span class="lbl"></span></button>
         <button class="act act-jump" aria-label="${t('hud.jump')}">${ICON.jump}</button>
-        <button class="act act-mine" aria-label="${t('hud.mine')}">${ICON.pick}</button>
+        <button class="act act-mine act-shop" aria-label="${t('shop.title')}">${ICON.build}<span class="shop-lbl">${t('shop.title')}</span></button>
       </div>
     </div>`);
     this.root.appendChild(el);
@@ -133,7 +134,7 @@ export class UI {
     };
     const inp = this.g.input;
     inp.bindLayer($('.touch-layer', el));
-    inp.attachHoldButton($('.act-mine', el), () => { inp.mining = true; }, () => { inp.mining = false; }, true);
+    inp.attachTapButton($('.act-mine', el), 'shop');
     inp.attachTapButton($('.act-jump', el), 'jump');
     inp.attachTapButton(this.hud.use, 'interact');
     inp.onJoystick = (j, on) => {
@@ -152,6 +153,7 @@ export class UI {
       if (a === 'inventory') this.g.openPanel('inventory');
       if (a === 'menu') this.g.openPanel('pause');
       if (a === 'map') this.g.openPanel('map');
+      if (a === 'shop') this.g.openPanel('shop');
     });
     $('.top-right', el).addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     this.hud.toolbar.addEventListener('click', (e) => {
@@ -879,6 +881,31 @@ export class UI {
         ${action}</div></div></div></div>`;
   }
 
+  p_shop() {
+    const t = (k, v) => this.t(k, v);
+    const eco = this.eco;
+    const tab = this.shopTab || 'buildings';
+    const tabs = ['buildings', 'tools', 'vehicles'].map((k) => `<button class="tab ${tab === k ? 'on' : ''}" data-act="shoptab" data-tab="${k}">${t('shop.' + k)}</button>`).join('');
+    let body;
+    if (tab === 'tools') body = this.workshopBody();
+    else if (tab === 'vehicles') body = this.garageBody();
+    else {
+      const inValley = this.g.region === 'valley';
+      body = (inValley ? '' : `<p class="note" style="color:var(--orange-hi);margin-top:0">${t('shop.onlyBase')}</p>`) + `<div class="list">${BUILDING_ORDER.map((id) => {
+        const B = BUILDINGS[id], l = eco.level(id), next = eco.nextCost(id), maxed = next === undefined;
+        const reqOk = eco.requirementsMet(id);
+        const can = inValley && !maxed && reqOk && eco.canAfford(next);
+        const btn = maxed ? `<span class="badge" style="background:rgba(255,181,71,.15);color:var(--orange-hi)">MAX</span>`
+          : `<button class="btn ${l ? '' : 'primary'} small" data-act="upgrade" data-id="${id}" ${can ? '' : 'disabled'}>${l ? t('b.upgrade') : t('plot.construct')}</button>`;
+        return `<div class="card ${l ? '' : 'hl'}"><div class="ic" style="color:${l ? 'var(--orange-hi)' : 'var(--ice)'}">${l ? ICON.factory : ICON.build}</div>
+          <div class="main"><div class="title">${t('b.' + id)} ${l ? `<span class="lvl" style="font-size:14px;color:var(--muted)">· ${t('b.level')} ${l}</span>` : ''}</div>
+          <div class="sub">${t('bd.' + id)}</div>${!reqOk && !l ? this.reqHTML(B.requires) : ''}${!maxed ? this.costHTML(next) : ''}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${btn}${l && inValley ? `<button class="btn ghost small" data-act="openb" data-id="${id}">${t('shop.open')}</button>` : ''}</div></div>`;
+      }).join('')}</div>`;
+    }
+    return `<div class="panel">${this.head(t('shop.title'), ICON.build)}<div class="tabs">${tabs}</div><div class="panel-body">${body}</div></div>`;
+  }
+
   p_credits() {
     return `<div class="panel narrow">${this.head(this.t('cred.title'), ICON.list)}<div class="panel-body"><p class="note" style="font-size:15px">${this.t('cred.body')}</p></div></div>`;
   }
@@ -939,6 +966,8 @@ export class UI {
       case 'deliver': g.deliver(+d.id); break;
       case 'hire': g.hire(+d.id); break;
       case 'vehicle': g.buyVehicle(d.id); break;
+      case 'shoptab': this.shopTab = d.tab; this.render(); break;
+      case 'openb': this.open('building', d.id); break;
       case 'recall': g.recallVehicle(d.id); break;
       case 'labtab': this.labTab = d.tab; this.render(); break;
       case 'research': if (!g.research.start(d.id)) g.audio.play('error'); break;

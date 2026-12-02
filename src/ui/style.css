@@ -312,3 +312,9 @@ button { font-family: var(--head); color: inherit; border: 0; background: none; 
 /* tycoon camera: no crosshair; target name sits under the compass */
 .crosshair { display: none; }
 .target-info { top: calc(var(--st) + 40px); }
+
+/* tycoon HUD: one big Shop button, no jump */
+.act-jump { display: none !important; }
+.act-shop { flex-direction: column; gap: 0; }
+.act-shop svg { width: 40%; height: 40%; }
+.act-shop .shop-lbl { font-family: var(--head); font-size: 13px; font-weight: 700; letter-spacing: .5px; margin-top: -4px; }

@@ -21,6 +21,7 @@ import { Effects } from '../mining/Effects.js';
 import { Pickups } from '../mining/Pickups.js';
 import { Economy, newState } from '../economy/Economy.js';
 import { Base, bindBaseEvents, glowSprite } from '../base/Base.js';
+import { textSprite } from '../base/BuildingModels.js';
 import { Workers } from '../economy/Workers.js';
 import { Research } from '../economy/Research.js';
 import { Expeditions } from '../economy/Expeditions.js';
@@ -148,6 +149,12 @@ export class Game {
     this.props.build(W.props, ws.props);
     this.structures = (W.structures || []).map((st) => { const b = buildStructure(st); scene.add(b.obj); return b; });
     this.outpost = W.outpost ? this.buildOutpost(W.outpost) : null;
+    this.zoneSigns = (W.zones || []).map((z) => {
+      const sg = textSprite([this.i18n.t('zone.' + z.id)], { scale: 2.6, height: 110, accent: '#4fd8ff' });
+      sg.position.set(z.x, z.y + 4.2, z.z);
+      scene.add(sg);
+      return sg;
+    });
     this.effects = new Effects(scene, field, this.env.envMap);
     this.pickups = new Pickups(scene, field, this.env.envMap);
     this.pickups.restore(ws.pickups);
@@ -164,7 +171,7 @@ export class Game {
     if (!this.baseEventsBound) { bindBaseEvents({ onUpgrade: (id, l) => { if (this.region === 'valley') this.base.onUpgrade(id, l); }, updateStockpile: () => this.base.updateStockpile(), rebuildConveyors: () => this.base.rebuildConveyors(), updateMuseum: () => this.base.updateMuseum() }); this.baseEventsBound = true; }
     this.mining = new MiningSystem({
       field, chunks: this.chunks, props: this.props, effects: this.effects, pickups: this.pickups, discoveries: this.discoveries,
-      audio: this.audio, state: this.state, base: baseC, wstate: ws, bonus: (k) => this.researchBonus(k),
+      audio: this.audio, state: this.state, base: baseC, wstate: ws, bonus: (k) => this.researchBonus(k), nodesOnly: true,
       haptic: (ms) => { if (this.settings.haptics) haptic(ms); },
       onPropsChanged: () => this.refreshColliders(),
     });
@@ -205,13 +212,14 @@ export class Game {
     s.remove(this.effects.frag); s.remove(this.effects.points);
     for (const d of this.effects.decals) s.remove(d.mesh);
     for (const k in this.pickups.meshes) s.remove(this.pickups.meshes[k]);
-    for (const it of this.discoveries.items) { s.remove(it.model); s.remove(it.hint); }
+    for (const it of this.discoveries.items) { s.remove(it.model); s.remove(it.hint); if (it.mound) s.remove(it.mound); }
     s.remove(this.base.group);
     s.remove(this.agents.group);
     for (const v of this.vehicles.values()) s.remove(v.obj);
     for (const l of this.base.pool) s.remove(l);
     for (const st of this.structures || []) s.remove(st.obj);
     if (this.outpost) s.remove(this.outpost);
+    for (const z of this.zoneSigns || []) s.remove(z);
     if (this.trees) { s.remove(this.trees); this.trees = null; }
     this._treeCol = null;
   }
@@ -405,7 +413,8 @@ export class Game {
     if (!this.eco.requirementsMet(id) || !this.eco.upgrade(id)) { this.audio.play('error'); this.ui.toast(this.i18n.t('msg.cantAfford'), 'warn'); return; }
     if (id === 'storage' || id === 'cabin') this.refreshColliders();
     this.updateObjective();
-    if (BUILDINGS[id] && this.eco.level(id) === 1) setTimeout(() => this.closePanel(), 350);
+    if (BUILDINGS[id] && this.eco.level(id) === 1 && this.ui.panel === 'building') setTimeout(() => this.closePanel(), 350);
+    this.ui.refreshPanel(['shop']);
   }
   deposit() {
     if (!this.eco.level('storage')) return;
@@ -439,6 +448,11 @@ export class Game {
     const ndc = new THREE.Vector2(((tap.x - c.left) / c.width) * 2 - 1, -((tap.y - c.top) / c.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.r.camera);
     const o = this.raycaster.ray.origin, d = this.raycaster.ray.direction;
+    if (this.world.base) {
+      const b = this.base.pick(this.raycaster.ray);
+      const th0 = this.world.field.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 140);
+      if (b && (!th0 || b.dist < th0.t + 0.5)) { this.audio.play('ui'); this.openPanel('building', b.id); return; }
+    }
     const f = this.world.field;
     const th = f.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 140);
     const ph = this.props.raycast(o, d, th ? th.t : 140);
@@ -450,10 +464,8 @@ export class Game {
       const p = new THREE.Vector3(th.x, th.y, th.z);
       const n = { x: 0, y: 0, z: 0 }; f.normal(p.x, p.y, p.z, n);
       const m = f.materialAt(p.x - n.x * 0.3, p.y - n.y * 0.3, p.z - n.z * 0.3);
-      const walkable = n.y > 0.8 && (m === 1 || m === 9) ;
-      const inBase = this.world.base && this.base.inBase(p);
-      goal = { point: p.addScaledVector(new THREE.Vector3(n.x, n.y, n.z), -0.25), mine: !walkable && !inBase };
-      if (!goal.mine) goal.point.copy(new THREE.Vector3(th.x, th.y, th.z));
+      void m;
+      goal = { point: new THREE.Vector3(th.x, th.y, th.z), mine: false };
     }
     if (!goal) return;
     goal.time = 0; goal.swings = 0;
@@ -591,18 +603,17 @@ export class Game {
   // Excavator bucket / drill rig: carve the ice in front of (or below) the vehicle.
   vehicleDig(V, def) {
     const p = V.digPoint();
-    if (this.base.inBase(p) && this.region === 'valley') return;
     V.digging = 0.4;
-    const n = { x: -V.forward().x, y: 0.4, z: -V.forward().z };
-    const before = this.wstate().carves.length;
-    this.mining.carve(p.x, p.y, p.z, def.r, p, n, { yieldMul: def.yield * (1 + this.researchBonus('yield')) });
-    if (this.wstate().carves.length !== before) {
-      this.effects.spawnParticles(p, n, 0xdff2ff, 26, { speed: 4, size: 0.12, life: 1, gravity: 0.3, alpha: 0.6 });
-      this.effects.spawnFragments(p, n, 0xbfe6ff, 6, 0.1, 4);
-      this.audio.play('break', { mat: 'ice', size: 0.8 });
-      this.mining.addShake(0.3);
+    let hit = 0;
+    for (const n of this.props.list) {
+      if (n.dead || Math.hypot(n.x - p.x, n.z - p.z) > def.r + 3.2) continue;
+      const c = new THREE.Vector3(n.x, n.y + 0.6 * n.s, n.z);
+      this.mining.hitProp({ prop: n, p: c, n: new THREE.Vector3(0, 1, 0) }, { power: 2.5 + def.r, yieldMul: def.yield * (1 + this.researchBonus('yield')), sound: 'hammer' });
+      if (++hit >= 2) break;
     }
+    if (hit) this.mining.addShake(0.3);
   }
+
 
   hire(id) {
     const r = this.workers.hire(id);
@@ -703,6 +714,8 @@ export class Game {
     if (!B) { this.objTarget = null; return; }
     const bpos = (id) => ({ x: B.x + BUILDINGS[id].pos[0], z: B.z + BUILDINGS[id].pos[1] });
     const targets = { 2: bpos('sales'), 3: bpos('storage'), 4: bpos('workshop'), 5: bpos('workshop'), 6: bpos('crusher'), 7: bpos('barracks'), 8: W.entrance, 10: bpos('sales'), 11: bpos('purifier') };
+    const field = (W.zones || []).find((z) => z.id === 'ice_field');
+    if (field) targets[0] = targets[1] = { x: field.x, z: field.z };
     this.objTarget = targets[i] || null;
   }
 
@@ -757,6 +770,7 @@ export class Game {
       if (inp.pressed.has('inventory')) this.openPanel('inventory');
       if (inp.pressed.has('menu')) this.openPanel('pause');
       if (inp.pressed.has('map')) this.openPanel('map');
+      if (inp.pressed.has('shop')) this.openPanel('shop');
     } else if (inp.pressed.has('menu')) this.closePanel();
     const T = TOOLS[s.tool];
     if (this.riding) {
@@ -783,9 +797,33 @@ export class Game {
       // taps: walk to the spot, and mine it if it is minable
       if (!panelOpen) for (const tap of inp.taps) this.handleTap(tap);
       const manual = Math.abs(inp.move.x) + Math.abs(inp.move.y) > 0.1;
-      if (manual || inp.mining) this.goal = null;
+      if (manual) this.goal = null;
       let move = inp.move, autoMine = false;
       const P = this.player;
+      // idle harvesting: standing next to a resource node, the character works it on its own
+      if (!this.goal && !manual && !panelOpen && this.eco.backpackFree() > 0) {
+        let best = null, bd = 3.4;
+        for (const p of this.props.list) {
+          if (p.dead) continue;
+          const dd = Math.hypot(p.x - P.pos.x, p.z - P.pos.z) - 0.6 * p.s;
+          if (dd < bd && Math.abs(p.y - P.pos.y) < 3) { bd = dd; best = p; }
+        }
+        if (best) this.goal = { prop: best, mine: true, auto: true, time: 0, swings: 0 };
+        else for (const it of this.discoveries.items) {
+          if (!it.done && Math.hypot(it.x - P.pos.x, it.z - P.pos.z) < 3.2) { this.goal = { item: it, point: new THREE.Vector3(it.x, it.y, it.z), mine: true, auto: true, time: 0, swings: 0 }; break; }
+        }
+      }
+      // drop-off: walking past the storage empties the backpack; before it exists, the sales station buys it
+      this._dropT = (this._dropT || 0) - dt;
+      if (this._dropT <= 0 && this.world.base && this.eco.total('backpack') > 0) {
+        this._dropT = 1;
+        const near = (id) => this.base.nodes[id]?.level && this.base.nodes[id].pos.distanceTo(P.pos) < 7.5;
+        if (this.eco.level('storage') && near('storage')) this.deposit();
+        else if (!this.eco.level('storage') && near('sales')) {
+          const n = this.eco.sellAll('backpack');
+          if (n) { this.audio.play('coins'); this.ui.toast(this.i18n.t('sales.earned', { n: this.i18n.num(n) }), 'good'); this.onSale(); }
+        }
+      }
       P.faceTarget = null;
       const chest = this.aim.position.set(P.pos.x, P.pos.y + 1.25, P.pos.z);
       if (this.goal) {
@@ -816,7 +854,7 @@ export class Game {
       if (P.pos.y < -4) { const sp = this.world.spawn; P.setPose(sp.x, sp.y, sp.z, 0, 0); }
       this.rig.input(inp.look, inp.zoom);
       this.rig.update(dt, P.pos, this.r.camera, this.mining.shake);
-      const mining = !panelOpen && (inp.mining || autoMine);
+      const mining = !panelOpen && autoMine;
       const before = this.vm.swingT;
       this.mining.update(dt, mining, this.aim, this.vm);
       if (this.goal && before < 0 && this.vm.swingT >= 0) this.goal.swings = (this.goal.swings || 0) + 1;
@@ -881,7 +919,7 @@ export class Game {
       if (this.ui.panel === 'contracts') this.ui.refreshPanel(['contracts']);
     }
     this.respawnTimer += dt;
-    if (this.respawnTimer > 20) { this.respawnTimer = 0; if (this.props.respawnTick(Date.now())) this.refreshColliders(); }
+    if (this.respawnTimer > 1) { this.respawnTimer = 0; if (this.props.respawnTick(Date.now())) this.refreshColliders(); }
     if (performance.now() - this.lastSave > AUTOSAVE_MS) this.save(false);
     if (this._objTick === undefined || (this._objTick += dt) > 1) { this._objTick = 0; this.updateObjective(); }
 

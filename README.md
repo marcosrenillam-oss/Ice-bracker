@@ -22,18 +22,25 @@ The game must be served over **HTTPS** for the service worker (offline play) to 
 Open the URL in **Safari → Share → Add to Home Screen**. The game launches full screen, landscape,
 and keeps working offline after the first load. Progress is stored locally in IndexedDB.
 
-## Controls (tycoon camera)
+## How it plays (tycoon)
+
+- Resources come from **nodes grouped in named zones** (Ice field, Crystal grove, Mineral quarry, Ice
+  pinnacles, Northern ice, Frozen lake; every other region has its own nodes). The terrain itself is not
+  dug. A depleted node leaves a remnant that grows back and respawns (45 s for ice, longer for rarer ones).
+- **Tap a node** and your miner walks over and works it. **Standing near a zone**, the miner keeps
+  harvesting the nearest nodes on its own until the backpack is full.
+- **Walking past the Storage** empties the backpack (before you have one, the Sales station buys it).
+- **Shop** (big button / top-right): buy and upgrade every building, tools and vehicles. Tap a building in
+  the world to open its panel.
+- Unique finds sit inside glittering ice mounds; break them to add them to the collection.
 
 | Action | iPhone (landscape) | Desktop |
 |---|---|---|
-| Move | Left-side virtual joystick (push to the edge to run) | WASD / arrows, Shift to run |
-| Go to / mine a spot | Tap the ice, a crystal, a rock or a find: the character walks there and mines it | Click |
-| Mine in front | Hold the ⛏ button | Hold F |
-| Rotate camera | Drag on the screen | Drag with the mouse, Q / R |
-| Zoom | Pinch with two fingers | Mouse wheel |
-| Use / ride / get off | Hand button that appears near buildings and vehicles | E |
-| Jump | ↑ button | Space |
-| Tools | Tool bar at the bottom | 1–5 |
+| Move | Left-side virtual joystick | WASD / arrows |
+| Send the miner / open a building | Tap a node or a building | Click |
+| Rotate / zoom camera | Drag / pinch | Drag, Q / R / mouse wheel |
+| Shop | Shop button | Wrench button (top right) |
+| Ride / get off | Hand button near vehicles | E |
 | Map / inventory / menu | Top-right buttons | M / Tab / Esc |
 
 ## What is implemented

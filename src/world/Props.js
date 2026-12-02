@@ -6,7 +6,8 @@ import { createPropMaterial, makeGlowTexture } from '../render/materials.js';
 import { PROPS } from '../data/collection.js';
 import { mulberry32 } from '../core/noise.js';
 
-const RESPAWN_MS = 8 * 60 * 1000;
+// Seconds for a depleted node to grow back (tycoon resource nodes).
+const RESPAWN_S = { ice_boulder: 45, crystal_cluster: 90, violet_cluster: 150, mineral_rock: 100, fossil_block: 120, scrap_heap: 110 };
 
 function jitter(geo, amt, seed) {
   const r = mulberry32(seed);
@@ -138,7 +139,9 @@ export class Props {
   writeInstance(p, wob = 0) {
     const { mesh } = this.meshes[p.type];
     this._q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, p.rot);
-    const s = p.dead ? 0.0001 : p.s * (1 + wob);
+    // depleted nodes leave a small remnant that visibly grows back
+    const grow = p.dead ? Math.min(1, (Date.now() - p.deadAt) / (RESPAWN_S[p.type] * 1000)) : 1;
+    const s = p.dead ? p.s * (0.16 + 0.34 * grow) : p.s * (1 + wob);
     this._s.set(s, s * (1 - wob * 0.5), s);
     this._p.set(p.x, p.y, p.z);
     this._m.compose(this._p, this._q, this._s);
@@ -208,10 +211,14 @@ export class Props {
   respawnTick(now) {
     let changed = false;
     for (const p of this.list) {
-      if (p.dead && now - p.deadAt > RESPAWN_MS) { p.dead = false; p.dmg = 0; this.writeInstance(p); changed = true; }
+      if (!p.dead) continue;
+      if (now - p.deadAt > RESPAWN_S[p.type] * 1000) { p.dead = false; p.dmg = 0; this.writeInstance(p); changed = true; this.onRespawn?.(p); }
+      else this.writeInstance(p);
     }
     return changed;
   }
+  respawnLeft(p, now = Date.now()) { return Math.max(0, RESPAWN_S[p.type] - (now - p.deadAt) / 1000); }
+
 
   serialize() {
     const out = {};

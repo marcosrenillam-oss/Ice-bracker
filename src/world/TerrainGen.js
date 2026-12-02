@@ -145,11 +145,36 @@ export function generateValley(seed = 1337) {
     }
   };
   const valleyE = (x, z) => Math.pow(Math.pow(Math.abs(x - 80) / 80, 4) + Math.pow(Math.abs(z - 80) / 80, 4), 0.25);
-  place('ice_boulder', 46, (x, z) => valleyE(x, z) < 0.62);
-  place('crystal_cluster', 12, (x, z) => valleyE(x, z) > 0.4 && valleyE(x, z) < 0.66);
-  place('mineral_rock', 20, (x, z) => valleyE(x, z) < 0.64);
+  // Resource zones (tycoon): nodes are grouped in named areas instead of scattered everywhere.
+  const zones = [];
+  const placeIn = (zone, type, count, cx, cz, r) => {
+    let done = 0, tries = 0;
+    while (done < count && tries++ < count * 60) {
+      const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * r;
+      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      if (!okSurface(x, z, 3)) continue;
+      if (props.some((p) => Math.hypot(p.x - x, p.z - z) < 2.4)) continue;
+      const y = surfaceY(x, z);
+      if (y < 4) continue;
+      const nn = { x: 0, y: 0, z: 0 };
+      field.normal(x, y + 0.1, z, nn);
+      if (nn.y < 0.7) continue;
+      props.push({ type, x, y: y - 0.15, z, rot: rand() * Math.PI * 2, s: 0.85 + rand() * 0.5, zone });
+      done++;
+    }
+  };
+  const Z = (id, cx, cz, r, list) => {
+    for (const [type, n] of list) placeIn(id, type, n, cx, cz, r);
+    zones.push({ id, x: cx, z: cz, y: surfaceY(cx, cz) });
+  };
+  Z('ice_field', base.x + 36, base.z + 4, 9, [['ice_boulder', 14]]);
+  Z('crystal_grove', 62, 44, 8, [['crystal_cluster', 10], ['ice_boulder', 3]]);
+  Z('quarry', base.x - 38, base.z + 6, 9, [['mineral_rock', 12], ['ice_boulder', 3]]);
+  Z('pinnacles', 112, 122, 10, [['ice_boulder', 8], ['crystal_cluster', 4], ['mineral_rock', 3]]);
+  Z('north_ice', base.x + 4, base.z - 44, 8, [['ice_boulder', 9], ['mineral_rock', 3]]);
   // lake ice slabs
-  for (let k = 0; k < 7; k++) {
+  zones.push({ id: 'frozen_lake', x: lake.x, z: lake.z, y: lake.y });
+  for (let k = 0; k < 10; k++) {
     const a = rand() * Math.PI * 2, r = rand() * (lake.r - 5);
     props.push({ type: 'ice_boulder', x: lake.x + Math.cos(a) * r, y: lake.y - 0.2, z: lake.z + Math.sin(a) * r, rot: rand() * 6.28, s: 1.1 + rand() * 0.5 });
   }
@@ -204,5 +229,5 @@ export function generateValley(seed = 1337) {
   }
 
   const spawn = { x: base.x + 2, y: base.y + 1.8, z: base.z + 14, yaw: Math.PI };
-  return { field, props, trees, buried, spawn, base, lake, chamber, grotto, entrance: { x: ent.x, y: h0, z: ent.z } };
+  return { field, props, trees, buried, spawn, base, lake, chamber, grotto, zones, entrance: { x: ent.x, y: h0, z: ent.z } };
 }

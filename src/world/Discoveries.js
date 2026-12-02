@@ -19,21 +19,31 @@ export class Discoveries {
   wstate() { return this.ws || this.state.world; }
 
   build(buried, places) {
+    const moundMat = new THREE.MeshStandardMaterial({ color: 0xa8dcff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.55, emissive: 0x1a4a70, emissiveIntensity: 0.6, flatShading: true });
     for (const b of buried) {
       if (this.state.collection[b.id]) continue;
+      // tycoon: the find rests on the surface inside a glittering ice mound
+      let p = new THREE.Vector3(b.x, b.y, b.z);
+      if (this.field.sample(p.x, p.y, p.z) > -0.2) { const air = this.findAir(p.x, p.y, p.z); if (air) p = air; }
+      const hit = this.field.raycast(p.x, p.y + 0.5, p.z, 0, -1, 0, 30);
+      if (hit) p.y = hit.y;
       const model = buildDiscoveryModel(b.id);
-      model.position.set(b.x, b.y, b.z);
+      model.position.set(p.x, p.y + 0.55, p.z);
+      model.scale.setScalar(0.85);
       model.userData.baseRot = model.rotation.clone();
-      model.traverse((o) => { if (o.isMesh) { o.castShadow = false; } });
+      model.traverse((o) => { if (o.isMesh) o.castShadow = false; });
       this.scene.add(model);
-      // shimmer hint at the closest open air
-      const hint = this.findAir(b.x, b.y, b.z);
-      const sm = new THREE.SpriteMaterial({ map: this.hintTex, color: 0xffe6a8, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending });
+      const mound = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 1), moundMat);
+      mound.scale.set(1, 0.8, 1);
+      mound.position.set(p.x, p.y + 0.45, p.z);
+      mound.castShadow = true;
+      this.scene.add(mound);
+      const sm = new THREE.SpriteMaterial({ map: this.hintTex, color: 0xffd27a, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
       const sp = new THREE.Sprite(sm);
-      sp.scale.setScalar(0.9);
-      if (hint) sp.position.copy(hint); else sp.visible = false;
+      sp.scale.setScalar(1.4);
+      sp.position.set(p.x, p.y + 1.3, p.z);
       this.scene.add(sp);
-      this.items.push({ ...b, model, hint: sp, r: 0.45, done: false });
+      this.items.push({ ...b, x: p.x, y: p.y + 0.55, z: p.z, model, mound, hint: sp, r: 0.85, done: false, revealed: true });
     }
     this.places = places.map((p) => ({ ...p, found: !!this.wstate().places[p.id] }));
   }
@@ -114,13 +124,12 @@ export class Discoveries {
           it.model.rotation.y += dt * 6;
           it.model.scale.setScalar(Math.max(0.01, 1 - it.lift * 1.2));
           it.hint.visible = false;
+          if (it.mound) it.mound.visible = false;
           if (it.lift > 0.85) { it.model.visible = false; }
         }
         continue;
       }
-      const d = it.hint.position.distanceTo(playerPos);
-      const near = 1 - Math.min(1, d / 22);
-      it.hint.material.opacity = (0.25 + 0.35 * Math.sin(this.time * 2.4 + it.x)) * near;
+      it.hint.material.opacity = 0.55 + 0.35 * Math.sin(this.time * 2.4 + it.x);
       it.hint.scale.setScalar(0.6 + 0.25 * Math.sin(this.time * 1.7 + it.z));
       if (it.revealed) it.model.rotation.y = it.model.userData.baseRot.y + Math.sin(this.time) * 0.08;
     }

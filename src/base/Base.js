@@ -56,12 +56,8 @@ export class Base {
       obj = buildModel(id, level);
       if (animate) { obj.scale.set(1, 0.01, 1); this.building.push({ obj, t: 0 }); }
     } else {
-      obj = buildPlot(B.size[0], B.size[1]);
-      const cost = B.levels[0];
-      sign = textSprite([this.ctx.i18n.t('b.' + id), this.ctx.i18n.t('plot.forSale')], { scale: 2.0 });
-      sign.position.set(p.x, p.y + 1.9, p.z);
-      this.group.add(sign);
-      void cost;
+      // tycoon: unbuilt buildings are bought from the Shop, so the plot stays empty snow
+      obj = new THREE.Group();
     }
     obj.position.copy(p);
     obj.rotation.y = rot;
@@ -231,9 +227,23 @@ export class Base {
     for (const id of BUILDING_ORDER) {
       const n = this.nodes[id];
       if (!n) continue;
-      out.push({ id, pos: n.interact, r: 3.2, label: n.level > 0 ? 'b.' + id : 'plot.build', name: 'b.' + id, built: n.level > 0 });
+      if (n.level > 0) out.push({ id, pos: n.interact, r: 3.2, label: 'b.' + id, name: 'b.' + id, built: true });
     }
     return out;
+  }
+
+  // Tap on a building in the world → which building (tycoon selection).
+  pick(ray) {
+    let best = null, bd = Infinity;
+    const hit = new THREE.Vector3();
+    for (const id in this.nodes) {
+      const n = this.nodes[id];
+      if (!n.level) continue;
+      const box = new THREE.Box3().setFromObject(n.obj);
+      box.expandByScalar(0.3);
+      if (ray.intersectBox(box, hit)) { const d = hit.distanceTo(ray.origin); if (d < bd) { bd = d; best = id; } }
+    }
+    return best ? { id: best, dist: bd } : null;
   }
 
   inBase(p) { return Math.hypot(p.x - this.c.x, p.z - this.c.z) < this.c.r + 2; }

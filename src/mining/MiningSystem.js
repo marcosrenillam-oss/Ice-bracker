@@ -38,7 +38,8 @@ export class MiningSystem {
     this._o.copy(camera.position);
     const reach = T.reach;
     const { field, props, discoveries } = this.ctx;
-    const th = field.raycast(this._o.x, this._o.y, this._o.z, this._d.x, this._d.y, this._d.z, reach);
+    // tycoon: only resource nodes and finds can be mined, never the terrain itself
+    const th = this.ctx.nodesOnly ? null : field.raycast(this._o.x, this._o.y, this._o.z, this._d.x, this._d.y, this._d.z, reach);
     const ph = props.raycast(this._o, this._d, reach);
     const dh = discoveries.raycast(this._o, this._d, reach);
     let best = null;
@@ -229,6 +230,11 @@ export class MiningSystem {
   hitDiscovery(tgt) {
     const { audio, effects } = this.ctx;
     const it = tgt.item;
+    // finds sit inside an ice mound that takes a few blows to crack open
+    it.hp = (it.hp ?? 5) - this.tool().power;
+    effects.spawnParticles(tgt.p, tgt.n, 0xdff2ff, 14, { speed: 3, size: 0.06, life: 0.6 });
+    effects.spawnFragments(tgt.p, tgt.n, 0xbfe6ff, 4, 0.06, 3);
+    if (it.hp > 0) { audio.play('hit', { mat: 'crystal', tool: this.tool().sound, stage: 1 }); this.addShake(0.3); if (it.mound) it.mound.scale.multiplyScalar(0.93); return; }
     effects.spawnParticles(tgt.p, tgt.n, 0xffe2a8, 40, { speed: 2.5, size: 0.09, life: 1.6, gravity: -0.1, alpha: 1 });
     audio.play('discover');
     this.ctx.haptic(40);
