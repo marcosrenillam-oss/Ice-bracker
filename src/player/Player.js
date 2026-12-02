@@ -33,13 +33,17 @@ export class Player {
   }
 
   update(dt, input) {
-    this.yaw -= input.look.x;
-    this.pitch -= input.look.y;
-    this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
+    if (!this.tycoon) {
+      this.yaw -= input.look.x;
+      this.pitch -= input.look.y;
+      this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
+    }
     if (this.frozen) return;
 
     const speed = input.sprint ? this.runSpeed : this.walkSpeed;
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    // tycoon: the stick moves relative to the camera, and the character turns to face where it walks
+    const moveYaw = this.tycoon ? input.camYaw : this.yaw;
+    const sin = Math.sin(moveYaw), cos = Math.cos(moveYaw);
     // forward = (-sin, -cos); right = (cos, -sin)
     const wx = (-sin * input.move.y + cos * input.move.x) * speed;
     const wz = (-cos * input.move.y - sin * input.move.x) * speed;
@@ -71,6 +75,12 @@ export class Player {
       if (below > -0.3) { this.pos.y -= 0.12; this.resolve(); }
     }
 
+    if (this.tycoon) {
+      const hs2 = Math.hypot(this.vel.x, this.vel.z);
+      const want = this.faceTarget !== null && this.faceTarget !== undefined ? this.faceTarget : hs2 > 0.6 ? Math.atan2(-this.vel.x, -this.vel.z) : this.yaw;
+      let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.yaw += d * Math.min(1, dt * 12);
+    }
     const b = this.bounds;
     this.pos.x = Math.max(b.x0, Math.min(b.x1, this.pos.x));
     this.pos.z = Math.max(b.z0, Math.min(b.z1, this.pos.z));

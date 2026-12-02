@@ -10,7 +10,7 @@ import { viewportSize, onViewportChange } from '../util/viewport.js';
 
 export const QUALITY = {
   low: { pixelRatio: 1.0, shadows: false, shadowSize: 0, bloom: false, draw: 95, snow: 900 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, bloom: false, grade: true, draw: 110, snow: 1600 },
+  medium: { pixelRatio: 1.6, shadows: true, shadowSize: 1536, bloom: false, grade: true, draw: 110, snow: 1600 },
   high: { pixelRatio: 2.0, shadows: true, shadowSize: 2048, bloom: true, grade: true, draw: 160, snow: 2600 },
 };
 
@@ -20,7 +20,7 @@ export class Renderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
@@ -57,7 +57,7 @@ export class Renderer {
     const vm = new RenderPass(this.vmScene, this.vmCamera);
     vm.clear = false;
     vm.clearDepth = true;
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.82);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 2.4);
     this.bloom = bloom;
     c.addPass(main);
     c.addPass(vm);

@@ -14,6 +14,8 @@ import { Discoveries } from '../world/Discoveries.js';
 import { Player } from '../player/Player.js';
 import { Input } from '../player/Input.js';
 import { ViewModel } from '../player/ViewModel.js';
+import { CameraRig } from '../player/CameraRig.js';
+import { Avatar } from '../player/Avatar.js';
 import { MiningSystem } from '../mining/MiningSystem.js';
 import { Effects } from '../mining/Effects.js';
 import { Pickups } from '../mining/Pickups.js';
@@ -77,7 +79,7 @@ export class Game {
     env.bakeEnvMap();
     // image-based lighting for every material (buildings, vehicles, crew)
     this.r.scene.environment = env.envMap;
-    this.r.scene.environmentIntensity = 0.55;
+    this.r.scene.environmentIntensity = 0.38;
     env.buildMountains(80, 80);
     env.buildSnowfall(QUALITY[this.r.quality].snow);
     this.terrainMat = createTerrainMaterial(env.envMap);
@@ -88,6 +90,12 @@ export class Game {
     this.r.vmScene.environment = env.envMap;
     this.headlamp = new THREE.PointLight(0xfff0d8, 0, 22, 1.4);
     this.r.scene.add(this.headlamp);
+    // tycoon camera + visible character
+    this.rig = new CameraRig(null);
+    this.avatar = new Avatar(this.r.scene);
+    this.avatar.setVisible(false);
+    this.aim = { position: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1), getWorldDirection(v) { return v.copy(this.dir); } };
+    this.raycaster = new THREE.Raycaster();
     Loader.progress(0.45, 'save');
     await Loader.frame();
     const saved = await this.saves.load();
@@ -180,6 +188,10 @@ export class Game {
     if (p && (p.region || 'valley') === region) this.player.setPose(p.x, p.y, p.z, p.yaw, p.pitch);
     else this.player.setPose(W.spawn.x, W.spawn.y, W.spawn.z, 0, -0.05);
     this.player.onStep = () => this.audio.play('step');
+    this.player.tycoon = true;
+    this.rig.setField(field);
+    this.rig.snap(this.player.pos);
+    this.goal = null;
     this.vm.setTool(this.state.tool);
     this.worldDirty = false;
     console.info(`[ice-breaker] world built in ${Math.round(performance.now() - t0)} ms`);
@@ -316,6 +328,7 @@ export class Game {
     this.startedOnce = true;
     this.input.setEnabled(true);
     this.updateObjective(true);
+    setTimeout(() => this.ui.toast(this.i18n.t('hint.controls'), 'good'), 900);
   }
 
   async quitToMenu() {
@@ -420,6 +433,37 @@ export class Game {
     this.ui.flashToolName();
     this.audio.play('ui');
   }
+  // Screen tap → world: choose what the player should walk to and/or mine.
+  handleTap(tap) {
+    const c = this.r.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((tap.x - c.left) / c.width) * 2 - 1, -((tap.y - c.top) / c.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.r.camera);
+    const o = this.raycaster.ray.origin, d = this.raycaster.ray.direction;
+    const f = this.world.field;
+    const th = f.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 140);
+    const ph = this.props.raycast(o, d, th ? th.t : 140);
+    const dh = this.discoveries.raycast(o, d, th ? th.t + 0.3 : 140);
+    let goal = null;
+    if (ph) goal = { prop: ph.prop, mine: true };
+    else if (dh) goal = { item: dh.item, point: o.clone().addScaledVector(d, dh.t), mine: true };
+    else if (th) {
+      const p = new THREE.Vector3(th.x, th.y, th.z);
+      const n = { x: 0, y: 0, z: 0 }; f.normal(p.x, p.y, p.z, n);
+      const m = f.materialAt(p.x - n.x * 0.3, p.y - n.y * 0.3, p.z - n.z * 0.3);
+      const walkable = n.y > 0.8 && (m === 1 || m === 9) ;
+      const inBase = this.world.base && this.base.inBase(p);
+      goal = { point: p.addScaledVector(new THREE.Vector3(n.x, n.y, n.z), -0.25), mine: !walkable && !inBase };
+      if (!goal.mine) goal.point.copy(new THREE.Vector3(th.x, th.y, th.z));
+    }
+    if (!goal) return;
+    goal.time = 0; goal.swings = 0;
+    this.goal = goal;
+    // little marker where the player tapped
+    const mp = goal.prop ? new THREE.Vector3(goal.prop.x, goal.prop.y + 0.1, goal.prop.z) : goal.point;
+    this.effects.spawnParticles(mp, { x: 0, y: 1, z: 0 }, goal.mine ? 0xffb547 : 0x8fe3ff, 10, { speed: 1.6, size: 0.09, life: 0.6, gravity: 0.2, alpha: 1 });
+    this.audio.play('ui');
+  }
+
   // Nearest buried discovery, shown on the compass with the scanner research or the exploration crawler.
   scanTarget() {
     const crawler = this.ride === 'crawler';
@@ -600,7 +644,7 @@ export class Game {
     }
     if (this.chunks) this.chunks.drawDistance = Q.draw;
     if (live && this.base) this.base.setLightCount(q === 'low' ? 0 : q === 'medium' ? 3 : 5);
-    if (this.r.scene.fog) this.r.scene.fog.density = q === 'low' ? 0.011 : 0.0085;
+    if (this.r.scene.fog && this.env?.mood) this.r.scene.fog.density = this.env.mood.density * (q === 'low' ? 1.3 : 1);
   }
 
   async save(manual) {
@@ -678,7 +722,7 @@ export class Game {
     this.discoveries.update(dt, this.player.pos);
     this.base.update(dt, cam.position);
     this.agents.update(dt, cam.position);
-    this.env.update(cam.position);
+    this.env.update(cam.position, this.playing ? this.player.pos : null);
     const mood = this.env.mood || {};
     this.headlamp.position.copy(cam.position);
     this.headlamp.intensity = this.playing && (mood.cave || mood.violet) ? 16 : 0;
@@ -686,7 +730,7 @@ export class Game {
     this.chunks.updateVisibility(cam.position);
     this.r.vmCamera.position.set(0, 0, 0);
     this.r.renderer.info.reset();
-    this.r.render(this.playing && !this.ui.isOpen() && !this.riding);
+    this.r.render(false);
   }
 
   updateMenu(dt) {
@@ -721,7 +765,13 @@ export class Game {
       const vmax = D.speed[lvl - 1] * (1 + this.researchBonus('vehicle'));
       veh.update(dt, inp, vmax);
       this.player.pos.copy(veh.pos);
-      veh.applyCamera(this.r.camera);
+      this.rig.input(inp.look, inp.zoom);
+      this.rig.follow(veh.yaw + Math.PI, dt);
+      const camDist = this.rig.dist;
+      this.rig.dist = Math.max(camDist, veh.obj.userData.cam.dist * 1.3);
+      this.rig.update(dt, veh.pos, this.r.camera, null);
+      this.rig.dist = camDist;
+      this.avatar.setVisible(false);
       this.audio.setEngine(true, Math.abs(veh.v) / vmax);
       this.mining.target = null;
       if (D.dig && inp.mining && !panelOpen) {
@@ -730,13 +780,51 @@ export class Game {
       }
       if (inp.pressed.has('interact')) this.dismount();
     } else {
-      this.player.update(dt, inp);
-      if (this.player.pos.y < -4) { const sp = this.world.spawn; this.player.setPose(sp.x, sp.y, sp.z, 0, 0); }
-      this.player.applyCamera(this.r.camera, this.mining.shake);
-      const mining = !panelOpen && inp.mining;
-      this.mining.update(dt, mining, this.r.camera, this.vm);
+      // taps: walk to the spot, and mine it if it is minable
+      if (!panelOpen) for (const tap of inp.taps) this.handleTap(tap);
+      const manual = Math.abs(inp.move.x) + Math.abs(inp.move.y) > 0.1;
+      if (manual || inp.mining) this.goal = null;
+      let move = inp.move, autoMine = false;
+      const P = this.player;
+      P.faceTarget = null;
+      const chest = this.aim.position.set(P.pos.x, P.pos.y + 1.25, P.pos.z);
+      if (this.goal) {
+        const g = this.goal;
+        g.time += dt;
+        const gp = g.prop ? new THREE.Vector3(g.prop.x, g.prop.y + 0.6 * g.prop.s, g.prop.z) : g.point;
+        const dx = gp.x - P.pos.x, dz = gp.z - P.pos.z, d = Math.hypot(dx, dz);
+        const alive = g.prop ? !g.prop.dead : g.item ? !g.item.done : g.mine ? this.world.field.sample(gp.x, gp.y, gp.z) > -0.05 : true;
+        const reach = g.mine ? Math.min(2.4, TOOLS[s.tool].reach - 0.5) : 0.7;
+        if (!alive || g.time > 25 || (g.mine && g.swings > 40)) this.goal = null;
+        else if (d > reach) {
+          if (g.lastD !== undefined && g.lastD - d < 0.002) g.stuck = (g.stuck || 0) + dt; else g.stuck = 0;
+          g.lastD = d;
+          if (g.stuck > 1.2) this.goal = null;
+          else { const st = this.rig.toStick(dx / d, dz / d); move = { x: st.x, y: st.y }; }
+        } else if (g.mine) {
+          autoMine = true;
+          P.faceTarget = Math.atan2(-dx, -dz);
+          this.aim.dir.copy(gp).sub(chest).normalize();
+        } else this.goal = null;
+      }
+      if (!autoMine) {
+        // aim straight ahead of the character, slightly down so the ground in front can be dug too
+        const fy = P.yaw, pitch = -0.42;
+        this.aim.dir.set(-Math.sin(fy) * Math.cos(pitch), Math.sin(pitch), -Math.cos(fy) * Math.cos(pitch));
+      }
+      P.update(dt, { ...inp, move, look: { x: 0, y: 0 }, camYaw: this.rig.yaw });
+      if (P.pos.y < -4) { const sp = this.world.spawn; P.setPose(sp.x, sp.y, sp.z, 0, 0); }
+      this.rig.input(inp.look, inp.zoom);
+      this.rig.update(dt, P.pos, this.r.camera, this.mining.shake);
+      const mining = !panelOpen && (inp.mining || autoMine);
+      const before = this.vm.swingT;
+      this.mining.update(dt, mining, this.aim, this.vm);
+      if (this.goal && before < 0 && this.vm.swingT >= 0) this.goal.swings = (this.goal.swings || 0) + 1;
       this.audio.setDrill(mining && T.auto && !!this.mining.target, T.anim);
-      this.vm.update(dt, inp.look, this.player.bob, this.player.bobAmp);
+      this.vm.update(dt, { x: 0, y: 0 }, 0, 0);
+      this.avatar.setVisible(true);
+      this.avatar.setTool(s.tool);
+      this.avatar.update(dt, P.pos, P.yaw, Math.hypot(P.vel.x, P.vel.z), this.vm.swingT, T.anim);
     }
 
     // pickups → backpack

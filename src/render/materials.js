@@ -174,7 +174,7 @@ export function createTerrainMaterial(envMap) {
         float nA = ib_fbm(vWPos*0.45);
         float nB = ib_vnoise(vWPos*3.1);
         // snow: soft drifts and blue shadows in crevices
-        vec3 snowC = mix(vec3(0.72,0.8,0.95), vec3(0.97,0.98,1.0), smoothstep(0.25,0.75,nA));
+        vec3 snowC = mix(vec3(0.86,0.91,1.0), vec3(1.0), smoothstep(0.25,0.75,nA));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*snowC, snowW);
         // ice: layered strata + dark fracture veins + trapped bubbles
         float strata = sin(vWPos.y*2.3 + nA*5.0)*0.5+0.5;

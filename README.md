@@ -22,18 +22,19 @@ The game must be served over **HTTPS** for the service worker (offline play) to 
 Open the URL in **Safari → Share → Add to Home Screen**. The game launches full screen, landscape,
 and keeps working offline after the first load. Progress is stored locally in IndexedDB.
 
-## Controls
+## Controls (tycoon camera)
 
 | Action | iPhone (landscape) | Desktop |
 |---|---|---|
-| Move | Left-side virtual joystick (appears where you touch; push to the edge to run) | WASD / arrows, Shift to run |
-| Look | Drag anywhere on the right side | Mouse (click to lock the pointer) |
-| Mine | Hold the ⛏ button (you can also drag on it to aim) | Hold left mouse button |
-| Use / interact | Hand button that appears near buildings | E |
+| Move | Left-side virtual joystick (push to the edge to run) | WASD / arrows, Shift to run |
+| Go to / mine a spot | Tap the ice, a crystal, a rock or a find: the character walks there and mines it | Click |
+| Mine in front | Hold the ⛏ button | Hold F |
+| Rotate camera | Drag on the screen | Drag with the mouse, Q / R |
+| Zoom | Pinch with two fingers | Mouse wheel |
+| Use / ride / get off | Hand button that appears near buildings and vehicles | E |
 | Jump | ↑ button | Space |
 | Tools | Tool bar at the bottom | 1–5 |
-| Ride / get off vehicle | Hand button next to the snowmobile | E |
-| Inventory / menu | Top-right buttons | Tab / Esc |
+| Map / inventory / menu | Top-right buttons | M / Tab / Esc |
 
 ## What is implemented
 

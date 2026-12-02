@@ -148,8 +148,8 @@ button { font-family: var(--head); color: inherit; border: 0; background: none; 
 @keyframes feed { 0% { opacity: 0; transform: translateX(-10px); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 .toasts { position: absolute; left: 50%; top: calc(var(--st) + 40px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.toast { padding: 7px 16px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-hi); font-family: var(--head); font-size: 17px; font-weight: 600;
-  animation: toast 3s ease forwards; white-space: nowrap; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; }
+.toast { padding: 7px 16px; white-space: normal; text-align: center; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-hi); font-family: var(--head); font-size: 17px; font-weight: 600;
+  animation: toast 4.5s ease forwards; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
 .toast.warn { border-color: rgba(255,181,71,.6); color: #ffe2b5; }
 .toast.good { border-color: rgba(95,209,138,.6); color: #c9ffdc; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -308,3 +308,7 @@ button { font-family: var(--head); color: inherit; border: 0; background: none; 
 
 #loading { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: radial-gradient(circle, #10284a, #050e1e); }
 #loading.on { display: flex; }
+
+/* tycoon camera: no crosshair; target name sits under the compass */
+.crosshair { display: none; }
+.target-info { top: calc(var(--st) + 40px); }

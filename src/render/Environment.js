@@ -4,8 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Noise, smoothstep } from '../core/noise.js';
 import { GLSL_NOISE, shared } from './materials.js';
 
-export const SUN_DIR = new THREE.Vector3(-0.62, 0.16, -0.77).normalize();
-export const FOG_COLOR = new THREE.Color(0x8eaad0);
+export const SUN_DIR = new THREE.Vector3(-0.55, 0.62, -0.56).normalize();
+export const FOG_COLOR = new THREE.Color(0xb3c9e6);
 
 const skyVert = /* glsl */ `
 varying vec3 vDir;
@@ -23,8 +23,8 @@ void main(){
   vec3 d = normalize(vDir);
   float h = d.y;
   float sd = max(dot(d, uSun), 0.0);
-  vec3 zenith = vec3(0.10,0.20,0.42);
-  vec3 mid = vec3(0.38,0.55,0.82);
+  vec3 zenith = vec3(0.22,0.42,0.78);
+  vec3 mid = vec3(0.55,0.72,0.95);
   vec3 horizon = uFog;
   vec3 warm = vec3(1.0,0.72,0.58);
   vec3 col = mix(horizon, mid, smoothstep(0.0,0.25,h));
@@ -85,14 +85,14 @@ export class Environment {
     scene.add(this.sky);
 
     // Lights: warm low sun vs cold sky fill.
-    this.hemi = new THREE.HemisphereLight(0x9cc0ff, 0x2c3c58, 0.95);
+    this.hemi = new THREE.HemisphereLight(0xc4dcff, 0x6a7d9c, 0.75);
     scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffc29a, 2.4);
+    this.sun = new THREE.DirectionalLight(0xfff0dc, 1.9);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.04;
     const sc = this.sun.shadow.camera;
-    sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 220;
+    sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 220;
     scene.add(this.sun);
     scene.add(this.sun.target);
     this.fill = new THREE.DirectionalLight(0x7aa6ff, 0.5);
@@ -126,14 +126,15 @@ export class Environment {
   }
 
   // Shadow frustum and sky follow the camera.
-  update(camPos) {
+  update(camPos, focus) {
     this.sky.position.copy(camPos);
-    const sp = SUN_DIR.clone().multiplyScalar(120).add(camPos);
-    const texel = 80 / (this.sun.shadow.mapSize.x || 1024);
+    const center = focus || camPos;
+    const sp = SUN_DIR.clone().multiplyScalar(120).add(center);
+    const texel = 52 / (this.sun.shadow.mapSize.x || 1024);
     sp.x = Math.round(sp.x / texel) * texel;
     sp.z = Math.round(sp.z / texel) * texel;
     this.sun.position.copy(sp);
-    this.sun.target.position.set(Math.round(camPos.x / texel) * texel, camPos.y, Math.round(camPos.z / texel) * texel);
+    this.sun.target.position.set(Math.round(center.x / texel) * texel, center.y, Math.round(center.z / texel) * texel);
     if (this.snow) {
       this.snow.position.copy(camPos);
       this.snow.material.uniforms.uCam.value.copy(camPos);

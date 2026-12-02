@@ -3,7 +3,7 @@ export const REGIONS = {
   valley: {
     pos: [50, 55], seed: 1337, size: [160, 64, 160],
     resources: ['common_ice', 'pure_ice', 'crystal_frag', 'mineral'],
-    mood: { fog: 0x8eaad0, density: 0.0085, hemi: 0.95, sun: 2.4, sky: true },
+    mood: { fog: 0xb3c9e6, density: 0.005, hemi: 0.75, sun: 1.9, sky: true },
   },
   caves: {
     pos: [28, 30], seed: 2207, size: [128, 64, 128],
@@ -17,7 +17,7 @@ export const REGIONS = {
     pos: [76, 26], seed: 3301, size: [128, 64, 128],
     unlock: { coins: 6000, pure_ice: 40, crystal_frag: 30 }, requires: { research: 'xp2' },
     resources: ['ancient_ice', 'fossil_frag', 'pure_ice', 'mineral'],
-    mood: { fog: 0xa9bfd8, density: 0.011, hemi: 1.0, sun: 2.1, sky: true },
+    mood: { fog: 0xbfd0e6, density: 0.0065, hemi: 0.75, sun: 1.8, sky: true },
     place: 'crevasse',
     items: ['sabertooth_skull', 'ancient_seed', 'blue_ice_core', 'expedition_flag'],
   },
@@ -25,7 +25,7 @@ export const REGIONS = {
     pos: [22, 74], seed: 4409, size: [128, 64, 128],
     unlock: { coins: 12000, ice_block: 40, metal_ingot: 8 }, requires: { workshop: 2 },
     resources: ['mineral', 'metal_ingot', 'gold', 'common_ice'],
-    mood: { fog: 0x9aa3ad, density: 0.012, hemi: 0.85, sun: 1.7, sky: true },
+    mood: { fog: 0xaab4c2, density: 0.007, hemi: 0.7, sun: 1.6, sky: true },
     place: 'old_station',
     items: ['brass_gear', 'station_logbook', 'meteor_iron'],
   },

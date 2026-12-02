@@ -87,7 +87,7 @@ const ES = {
   'msg.cantAfford': 'No tienes suficientes recursos', 'msg.offline': 'Mientras no estabas, tus máquinas produjeron: {list}',
   'msg.installed': 'Listo para jugar sin conexión',
   'obj.title': 'Objetivo',
-  'obj.0': 'Mantén pulsado ⛏ para picar el hielo', 'obj.1': 'Recoge 20 de hielo común', 'obj.2': 'Vende en la Estación de ventas',
+  'obj.0': 'Toca un bloque de hielo para ir y picarlo', 'obj.1': 'Recoge 20 de hielo común', 'obj.2': 'Vende en la Estación de ventas',
   'obj.3': 'Construye el Almacén en la base', 'obj.4': 'Construye el Taller', 'obj.5': 'Fabrica el Pico reforzado',
   'obj.6': 'Construye la Trituradora', 'obj.7': 'Construye el Alojamiento y contrata a un trabajador', 'obj.8': 'Encuentra la cueva oculta en el acantilado norte',
   'obj.9': 'Desentierra un hallazgo enterrado en el hielo', 'obj.10': 'Completa un contrato', 'obj.11': 'Construye la Purificadora y la Fundición',
@@ -282,6 +282,7 @@ const ES = {
   "pj.reward.export_port": "Al completarlo, todos los precios de venta suben un 15%.",
   "pj.done.export_port": "¡Operativo! Precios de venta +15%.",
   "mu.claimed": "Colección {cat} completada: +{n}",
+  'hint.controls': 'Toca el hielo para picarlo · Arrastra para girar la cámara · Pellizca para hacer zoom',
   'unit.s': 's', 'cost': 'Coste', 'close': 'Cerrar', 'back': 'Volver', 'yes': 'Sí', 'no': 'No', 'ok': 'Vale', 'coins': 'Monedas',
 };
 
@@ -371,7 +372,7 @@ const EN = {
   'msg.cantAfford': 'Not enough resources', 'msg.offline': 'While you were away, your machines produced: {list}',
   'msg.installed': 'Ready to play offline',
   'obj.title': 'Objective',
-  'obj.0': 'Hold ⛏ to mine the ice', 'obj.1': 'Collect 20 common ice', 'obj.2': 'Sell at the Sales station',
+  'obj.0': 'Tap an ice block to walk over and mine it', 'obj.1': 'Collect 20 common ice', 'obj.2': 'Sell at the Sales station',
   'obj.3': 'Build the Storage at the base', 'obj.4': 'Build the Workshop', 'obj.5': 'Craft the Reinforced pickaxe',
   'obj.6': 'Build the Crusher', 'obj.7': 'Build the Crew quarters and hire a worker', 'obj.8': 'Find the hidden cave in the north cliff',
   'obj.9': 'Dig up a find buried in the ice', 'obj.10': 'Complete a contract', 'obj.11': 'Build the Purifier and the Smelter',
@@ -566,6 +567,7 @@ const EN = {
   "pj.reward.export_port": "When complete, every sale price rises 15%.",
   "pj.done.export_port": "Operational! Sale prices +15%.",
   "mu.claimed": "{cat} collection complete: +{n}",
+  'hint.controls': 'Tap ice to mine it · Drag to rotate the camera · Pinch to zoom',
   'unit.s': 's', 'cost': 'Cost', 'close': 'Close', 'back': 'Back', 'yes': 'Yes', 'no': 'No', 'ok': 'OK', 'coins': 'Coins',
 };
 

@@ -40,7 +40,7 @@ function buildArm() {
   return g;
 }
 
-function buildTool(id) {
+export function buildTool(id) {
   const T = TOOLS[id];
   const g = new THREE.Group();
   const head = steel(T.tint);
