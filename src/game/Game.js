@@ -12,7 +12,7 @@ import { State } from './state.js';
 import { RECIPES, INGREDIENTS, districtById } from './data.js';
 import { Truck } from './truck.js';
 import { dish, piece } from './food.js';
-import { Garage } from './garage.js';
+import { Home } from './home.js';
 import { Drive } from './drive.js';
 import { Service } from './service.js';
 import { loadPets } from './customer.js';
@@ -47,8 +47,9 @@ export class Game {
     progress(0.2, 'Llamando a los clientes…');
     await Promise.all([loadPets((k) => progress(0.2 + k * 0.1, 'Llamando a los clientes…')), loadAssets()]);
     progress(0.35, 'Lavando el arroz…');
-    this.truck = new Truck(); this.truck.apply(this.state.d.equip);
-    this.garage = new Garage(this); this.garage.scene.environment = this.envMap; this.garage.scene.environmentIntensity = 0.35; this.garage.env.envBase = 0.35; this.garage.env.k = -1;
+    this.truck = new Truck(this.state.d.tier || 0); this.truck.apply(this.state.look());
+    this.garage = this.home = new Home(this); this.home.scene.environment = this.envMap; this.home.scene.environmentIntensity = 0.35; this.home.env.envBase = 0.35; this.home.env.k = -1; this.home.env.setTime(0.22);
+    this.home.interior.scene.environment = this.envMap; this.home.interior.scene.environmentIntensity = 0.4;
     await this.frame();
     progress(0.5, 'Cortando pescado…');
     this.drive = new Drive(this); this.drive.scene.environment = this.envMap; this.drive.scene.environmentIntensity = 0.3; this.drive.env.envBase = 0.3; this.drive.env.k = -1;
@@ -64,7 +65,7 @@ export class Game {
     r.setAnimationLoop(() => this.tick());
     // warm up shaders for each scene once
     this.goGarage(true);
-    for (const s of [this.service, this.drive]) { try { r.compile(s.scene, s.camera); } catch { /* fine */ } }
+    for (const s of [this.service, this.drive, this.home.interior]) { try { r.compile(s.scene, s.camera); } catch { /* fine */ } }
     progress(1, '¡Listo!');
   }
   frame() { return new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0))); }
@@ -201,13 +202,13 @@ export class Game {
     c.addEventListener('pointerdown', (e) => {
       this.audio.unlock();
       if (start) return;
-      start = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, t: e.timeStamp, vx: 0 };
+      start = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, vx: 0 };
       try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     c.addEventListener('pointermove', (e) => {
       if (!start || e.pointerId !== start.id) return;
-      const dx = e.clientX - start.lx; start.vx = dx; start.lx = e.clientX;
-      if (this.mode === 'garage' && Math.abs(e.clientX - start.x) > 6) this.garage.drag(dx);
+      const dx = e.clientX - start.lx, dy = e.clientY - start.ly; start.vx = dx; start.lx = e.clientX; start.ly = e.clientY;
+      if (this.mode === 'garage' && (start.dragging || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10)) { start.dragging = true; this.home.drag(dx, dy); }
       // a swipe on the board fires as soon as it is long enough, so cutting feels immediate
       if (this.mode === 'service' && !start.fired) {
         const ddx = e.clientX - start.x, ddy = e.clientY - start.y;
@@ -222,7 +223,7 @@ export class Game {
       if (!start || e.pointerId !== start.id) return;
       const dx = e.clientX - start.x, dy = e.clientY - start.y, dist = Math.hypot(dx, dy), dur = e.timeStamp - start.t;
       const s = start; start = null;
-      if (this.mode === 'garage') { if (dist > 6) this.garage.release(s.vx); return; }
+      if (this.mode === 'garage') { if (!s.dragging && dist < 14 && dur < 600) this.home.tap(e.clientX, e.clientY); else this.home.release(); return; }
       if (s.fired) return;
       if (dist < 14 && dur < 450) {
         if (this.mode === 'service') this.service.tap(e.clientX, e.clientY);

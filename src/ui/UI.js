@@ -1,6 +1,6 @@
-// HTML interface: the hub with noren-curtain tabs, the drive HUD, the end-of-day summary, pause and toasts.
+// HTML interface: the home's top bar, ⋯ menu and panels, chats with neighbours, the drive HUD, the end-of-day summary, pause and toasts.
 import './style.css';
-import { RECIPES, INGREDIENTS, DISTRICTS, UPGRADES, COSMETICS, COSMETIC_TABS, VIPS, VIP_GIFTS, districtById, WARDROBE, BUFFS, STORY, isFestivalDay } from '../game/data.js';
+import { RECIPES, INGREDIENTS, DISTRICTS, UPGRADES, COSMETICS, COSMETIC_TABS, ROOM_CATS, TRUCK_TIERS, VIPS, VIP_GIFTS, districtById, WARDROBE, BUFFS, STORY, isFestivalDay } from '../game/data.js';
 
 const ICON = {
   route: '<path d="M6 19a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zm12-9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zM6 14V9a4 4 0 0 1 4-4h2m6 5v5a4 4 0 0 1-4 4h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
@@ -32,24 +32,29 @@ const THEME_ART = {
   festival: 'radial-gradient(circle at 70% 22%,#FFD36B 0 6%,transparent 7%),radial-gradient(circle at 30% 30%,#FF7A8A 0 4%,transparent 5%),linear-gradient(180deg,#1C2350 0 46%,#E8455B 46% 52%,#2A2F5A 52% 70%,#8A5A3A 70%)',
 };
 
+// Where each district sits on the coast map (percent of the map box).
+const MAP_PINS = { parque: [24, 62], puerto: [70, 50], campus: [30, 26], playa: [80, 80], festival: [52, 40], neon: [62, 14] };
+const MENU = [['route', 'Ruta', 'route'], ['truck', 'Camión', 'truck'], ['market', 'Mercado', 'market'], ['book', 'Recetas', 'book'], ['diary', 'Diario', 'diary'], ['settings', 'Ajustes', 'gear']];
+const TITLES = { route: 'Ruta del día', truck: 'Tu camión', market: 'Mercado', book: 'Recetario', diary: 'Diario' };
+
 export class UI {
   constructor(root, game) {
     this.root = root; this.game = game; this.state = game.state;
     game.ui = this;
-    this.tab = 'route'; this.subTab = 'paint'; this.selDistrict = this.state.d.district;
+    this.tab = null; this.subTab = 'paint'; this.roomTab = 'wall'; this.selDistrict = this.state.d.district;
     root.insertAdjacentHTML('beforeend', `
       <div class="hub hidden">
         <header class="topbar">
           <div class="pill day"><span>Día</span><b></b></div>
           <div class="pill money">${coin}<b></b></div>
           <div class="pill rep">${svg('star')}<b></b></div>
-          <button class="pill icon gear" aria-label="Ajustes">${svg('gear')}</button>
+          <button class="pill icon more" aria-label="Menú" aria-expanded="false" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/></svg></button>
         </header>
-        <div class="dragtip">Desliza para girar el camión</div>
-        <section class="sheet"><div class="sheet-body"></div></section>
-        <nav class="noren" role="tablist">
-          ${[['route', 'Ruta'], ['truck', 'Camión'], ['market', 'Mercado'], ['book', 'Recetas'], ['diary', 'Diario']].map(([k, n]) => `<button role="tab" data-tab="${k}">${svg(k === 'route' ? 'route' : k === 'book' ? 'book' : k)}<span>${n}</span></button>`).join('')}
-        </nav>
+        <nav class="menu hidden" role="menu">${MENU.map(([k, n, ic]) => `<button role="menuitem" data-open="${k}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>
+        <div class="walktip">Toca para caminar o hablar</div>
+        <section class="panel hidden" aria-modal="true" role="dialog"><header class="phead"><h1></h1><button class="pclose" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></header><div class="sheet-body"></div></section>
+        <div class="talk hidden"></div>
+        <div class="choice hidden"></div>
       </div>
       <div class="drivehud hidden">
         <div class="route"><div class="track"><i></i><b class="van">${svg('truck')}</b></div><span class="dest"></span></div>
@@ -63,23 +68,29 @@ export class UI {
       <div class="fader"></div>`);
     this.$ = (q) => root.querySelector(q);
     this.hub = this.$('.hub');
-    this.hub.querySelectorAll('.noren button').forEach((b) => b.addEventListener('click', () => { this.click(); this.setTab(b.dataset.tab); }));
-    this.$('.gear').addEventListener('click', () => { this.click(); this.settings(); });
+    this.$('.more').addEventListener('click', () => { this.click(); this.toggleMenu(); });
+    this.$('.menu').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (!b) return; this.click(); this.toggleMenu(false); if (b.dataset.open === 'settings') this.settings(); else this.open(b.dataset.open); });
+    this.$('.pclose').addEventListener('click', () => { this.click(); this.closePanel(); });
     this.$('.horn').addEventListener('click', () => this.game.drive.honk());
     this.$('.skip').addEventListener('click', () => { this.click(); this.game.skipDrive(); });
-    this.$('.sheet-body').addEventListener('click', (e) => this.onSheetClick(e));
+    this.$('.panel .sheet-body').addEventListener('click', (e) => this.onSheetClick(e));
+    this.$('.panel .sheet-body').addEventListener('change', (e) => { if (e.target.name === 'signtext') this.saveSign(e.target.value); });
+    this.$('.panel .sheet-body').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.name === 'signtext') { e.target.blur(); } });
     this.state.on(() => this.refreshTop());
     this.showHub();
+    setTimeout(() => this.$('.walktip').classList.add('gone'), 6000);
     if (this.state.d.tutorial && this.state.d.day === 1) setTimeout(() => this.intro(), 400);
   }
   click() { this.game.audio.unlock(); this.game.audio.play('tap'); }
+  get home() { return this.game.home; }
 
   setMode(m) {
     this.hub.classList.toggle('hidden', m !== 'garage');
     this.$('.drivehud').classList.toggle('hidden', m !== 'drive');
+    if (m !== 'garage') { this.toggleMenu(false); this.$('.talk').classList.add('hidden'); this.$('.choice').classList.add('hidden'); }
     if (m === 'drive') { this.$('.dest').textContent = districtById(this.state.d.district).name; this.$('.skip').classList.toggle('hidden', this.state.d.day <= 1); this.$('.steerhint').classList.remove('gone'); setTimeout(() => this.$('.steerhint').classList.add('gone'), 3500); }
   }
-  showHub() { this.setMode('garage'); this.refreshTop(); this.renderSheet(); }
+  showHub() { this.setMode('garage'); this.refreshTop(); this.closePanel(true); }
 
   refreshTop() {
     const d = this.state.d;
@@ -88,63 +99,126 @@ export class UI {
     this.$('.topbar .rep b').textContent = d.rep;
   }
 
-  setTab(t) {
-    if (this.tab === 'truck' && t !== 'truck') { this.game.truck.apply(this.state.d.equip); this.game.garage.dressChef(); } // drop previews
-    this.tab = t; this.renderSheet();
+  // ---------------- menu & panels ----------------
+  toggleMenu(on) {
+    const m = this.$('.menu'), show = on ?? m.classList.contains('hidden');
+    m.classList.toggle('hidden', !show); this.$('.more').setAttribute('aria-expanded', show);
+  }
+  open(tab, sub) {
+    this.dropPreview();
+    this.$('.talk').classList.add('hidden'); this.$('.choice').classList.add('hidden');
+    this.tab = tab; if (sub) this.subTab = sub;
+    const p = this.$('.panel'); p.classList.remove('hidden'); p.dataset.tab = tab;
+    this.$('.phead h1').textContent = TITLES[tab];
+    this.renderSheet(); this.applyFocus();
+  }
+  closePanel(silent) {
+    this.dropPreview();
+    this.tab = null; this.$('.panel').classList.add('hidden');
+    this.home?.focus('free', 0);
+  }
+  // the 3D view behind the panel shows what you're editing
+  applyFocus() {
+    if (!this.home || !this.tab) return;
+    if (this.tab !== 'truck') { this.home.focus('free', 0.9); return; }
+    const s = this.subTab;
+    this.home.focus(s === 'room' ? 'room' : s === 'kiri' ? 'kiri' : s === 'upg' ? (this.home.where === 'in' ? 'room' : 'truck') : 'truck', 0.56);
+  }
+  dropPreview() {
+    if (!this.preview) return;
+    this.preview = null;
+    this.game.truck.apply(this.state.look()); this.home?.dressChef(); this.home?.interior.refresh();
+  }
+
+  // Something in the world was reached: open what it's for.
+  homeAction(id) {
+    if (id === 'truck') return this.truckChoice();
+    if (id === 'kiri') return this.open('truck', 'kiri');
+    if (['market', 'route', 'diary', 'book'].includes(id)) this.open(id);
+  }
+  truckChoice() {
+    const c = this.$('.choice');
+    const inside = this.home.where === 'in';
+    c.innerHTML = `<b>${this.state.d.equip.sign === 'off' ? 'Tu camión' : this.state.d.signText}</b>
+      <div class="cbtns">${inside ? '' : `<button data-c="enter">${svg('truck')}<span>Entrar</span></button>`}<button data-c="style">${svg('gear')}<span>Personalizar</span></button><button data-c="go" class="go">${svg('route')}<span>Salir a vender</span></button></div>`;
+    c.classList.remove('hidden');
+    c.onclick = (e) => {
+      const b = e.target.closest('[data-c]'); if (!b) { return; }
+      this.click(); c.classList.add('hidden');
+      if (b.dataset.c === 'enter') this.home.enter();
+      else if (b.dataset.c === 'style') this.open('truck', COSMETIC_TABS.some((t) => t.id === this.subTab) && !['room', 'kiri'].includes(this.subTab) ? this.subTab : 'paint');
+      else this.open('route');
+    };
+    clearTimeout(this.choiceT); this.choiceT = setTimeout(() => c.classList.add('hidden'), 6000);
+  }
+  // A chat with a neighbour or a regular. Neighbours with a tip today offer it.
+  talk(kind, who, done) {
+    const st = this.state, t = this.$('.talk');
+    const tips = st.tipPair(), buff = st.buff();
+    const count = (st.d.talked[who.id] = (st.d.talked[who.id] || 0) + 1);
+    let text, btns = `<button data-t="bye" class="cta ghost">¡Hasta luego!</button>`;
+    if (kind === 'vip') { text = `${who.line} ¡Gracias por venir a mi barrio, Kiri!`; }
+    else if (!buff && tips.includes(who.id)) {
+      const b = BUFFS.find((x) => x.id === who.buff);
+      text = `${who.lines[0]} Te doy un consejo para hoy: <b>${b.name}</b>. ${b.desc}.`;
+      btns = `<button data-t="take" class="cta">Me lo apunto</button><button data-t="bye" class="cta ghost">Ahora no</button>`;
+    } else text = who.lines[count % who.lines.length];
+    t.innerHTML = `<div class="who"><b>${who.name}</b><span>${who.job || 'Cliente habitual'}</span></div><p>${text}</p><div class="tbtns">${btns}</div>`;
+    t.classList.remove('hidden');
+    st.save();
+    t.onclick = (e) => {
+      const b = e.target.closest('[data-t]'); if (!b) return;
+      if (b.dataset.t === 'take') { st.setBuff(who.buff); this.game.audio.play('goal'); this.toast(`Consejo activo: ${BUFFS.find((x) => x.id === who.buff).desc}`); }
+      else this.click();
+      t.classList.add('hidden'); done?.();
+    };
   }
 
   // ---------------- sheet content ----------------
   renderSheet() {
-    this.hub.querySelectorAll('.noren button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === this.tab); b.setAttribute('aria-selected', b.dataset.tab === this.tab); });
-    const body = this.$('.sheet-body');
+    if (!this.tab) return;
+    const body = this.$('.panel .sheet-body');
     const html = { route: () => this.routeHtml(), truck: () => this.truckHtml(), market: () => this.marketHtml(), book: () => this.bookHtml(), diary: () => this.diaryHtml() }[this.tab]();
     body.innerHTML = html;
-    body.scrollTop = this.keepScroll ? body.scrollTop : 0; this.keepScroll = false;
+    body.scrollTop = 0;
   }
-  rerender() { const b = this.$('.sheet-body'), s = b.scrollTop; this.renderSheet(); b.scrollTop = s; }
+  rerender() { const b = this.$('.panel .sheet-body'), s = b.scrollTop, seg = b.querySelector('.seg')?.scrollLeft; this.renderSheet(); b.scrollTop = s; const ns = b.querySelector('.seg'); if (ns && seg) ns.scrollLeft = seg; }
 
   routeHtml() {
     const st = this.state, d = st.d;
     if (!st.unlocked(districtById(this.selDistrict))) this.selDistrict = 'parque';
     const sel = districtById(this.selDistrict);
     const goals = (d.goals || []).map((g) => `<li>${svg('star', 'gs')}<span>${st.goalText(g)}</span><em>${coin}${g.reward}</em></li>`).join('');
-    const cards = DISTRICTS.map((x) => {
-      const open = st.unlocked(x), on = x.id === sel.id;
-      return `<button class="dcard ${on ? 'on' : ''} ${open ? '' : 'locked'}" data-district="${x.id}" ${open ? '' : 'aria-disabled="true"'}>
-        <div class="art" style="background:${THEME_ART[x.theme]}"></div>
-        <div class="dinfo"><b>${x.name}</b>
-          ${open ? `<span class="chips"><em>Propinas ×${x.tip.toFixed(2).replace(/\.?0+$/, '')}</em><em>${x.fuel ? `Gasolina ${x.fuel}` : 'Sin gasolina'}</em></span>`
-    : `<span class="meta">${svg('lock')} ${x.festival && d.rep >= x.rep ? `Solo en días de festival (día ${nextFest(d.day)})` : `Se abre con ${x.rep} de reputación`}</span>`}
-        </div></button>`;
+    const pins = DISTRICTS.map((x) => {
+      const open = st.unlocked(x), on = x.id === sel.id, [px, py] = MAP_PINS[x.id];
+      return `<button class="pin ${on ? 'on' : ''} ${open ? '' : 'locked'} t-${x.theme}" style="left:${px}%;top:${py}%" data-district="${x.id}" aria-label="${x.name}${open ? '' : ' (cerrado)'}"><i>${open ? '' : svg('lock')}</i><span>${x.name}</span></button>`;
     }).join('');
+    const roads = DISTRICTS.map((x) => { const [px, py] = MAP_PINS[x.id]; return `<path d="M40 88 Q ${(40 + px) / 2 + 8} ${(88 + py) / 2} ${px} ${py}"/>`; }).join('');
     const vip = VIPS.find((v) => v.district === sel.id);
-    const buff = st.buff(), pair = this.buffPair();
-    const tip = buff ? (() => { const b = BUFFS.find((x) => x.id === buff); return `<div class="tipcard on"><span class="badgeic">${svg('star')}</span><div class="rinfo"><b>${b.name}</b><span>${b.desc} · consejo de ${b.who}</span></div></div>`; })()
-      : `<div class="tips">${pair.map((b) => `<button class="tipcard" data-buff="${b.id}"><b>${b.name}</b><span>${b.desc}</span><small>${b.who}</small></button>`).join('')}</div>`;
+    const buff = st.buff();
+    const tip = buff ? (() => { const b = BUFFS.find((x) => x.id === buff); return `<p class="festline tipon">${svg('star')}<span>Consejo de hoy: <b>${b.name}</b>. ${b.desc}.</span></p>`; })()
+      : `<p class="note">Dos vecinos de la plaza tienen un consejo para hoy: búscalos (llevan una exclamación) y habla con ellos.</p>`;
     const fest = isFestivalDay(d.day) ? `<p class="festline">${svg('lantern')}<span>Hoy hay <b>Festival de Faroles</b>${d.rep >= 15 ? ': gánale al camión rojo y te llevas un premio.' : ` (necesitas 15 de reputación).`}</span></p>`
       : `<p class="note">Próximo festival: día ${nextFest(d.day)}.</p>`;
+    const open = st.unlocked(sel);
     return `
-      <h2>Consejo del día</h2>${tip}
-      <h2>Objetivos de hoy</h2><ul class="goals">${goals}</ul>${fest}
-      <h2>¿Dónde vendemos hoy?</h2>
-      <div class="dlist">${cards}</div>
+      <div class="coastmap"><svg class="sea" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M100 0 L64 0 C56 30 86 46 66 70 C58 82 64 92 60 100 L100 100Z"/></svg>
+        <svg class="roads" viewBox="0 0 100 100" preserveAspectRatio="none">${roads}</svg>
+        <span class="homepin" style="left:40%;top:88%">${svg('diary')}<b>Casa</b></span>${pins}</div>
       <div class="dsel">
+        <div class="dhead"><b>${sel.name}</b><span class="chips"><em>Propinas ×${sel.tip.toFixed(2).replace(/\.?0+$/, '')}</em><em>${sel.fuel ? `Gasolina ${sel.fuel}` : 'Sin gasolina'}</em></span></div>
         <p>${sel.blurb}</p>
         <div class="favs">${sel.fav.map((r) => `<img src="${this.game.icons[r]}" alt="${RECIPES[r].name}" class="${st.knows(r) ? '' : 'dim'}" title="${RECIPES[r].name}">`).join('')}</div>
         ${vip ? `<p class="vipline">${svg('heart')} Por aquí suele pasar <b>${vip.name}</b>.</p>` : ''}
       </div>
-      <button class="cta go" data-go="${sel.id}">Conducir a ${sel.name}${sel.fuel ? ` <small>${coin}${sel.fuel}</small>` : ''}</button>`;
-  }
-
-  buffPair() {
-    const d = this.state.d;
-    if (this.pairDay !== d.day) { this.pairDay = d.day; this.pair = [...BUFFS].sort(() => Math.random() - 0.5).slice(0, 2); }
-    return this.pair;
+      <button class="cta go" data-go="${sel.id}" ${open ? '' : 'disabled'}>Conducir a ${sel.name}${sel.fuel ? ` <small>${coin}${sel.fuel}</small>` : ''}</button>
+      ${tip}${fest}
+      <h2>Objetivos de hoy</h2><ul class="goals">${goals}</ul>`;
   }
 
   truckHtml() {
     const st = this.state, sub = this.subTab;
-    const seg = `<div class="seg">${COSMETIC_TABS.map((t) => `<button data-sub="${t.id}" class="${sub === t.id ? 'on' : ''}">${t.name}</button>`).join('')}<button data-sub="kiri" class="${sub === 'kiri' ? 'on' : ''}">Kiri</button><button data-sub="upg" class="${sub === 'upg' ? 'on' : ''}">Mejoras</button></div>`;
+    const seg = `<div class="seg scroll">${COSMETIC_TABS.map((t) => `<button data-sub="${t.id}" class="${sub === t.id ? 'on' : ''}">${t.name}</button>`).join('')}</div>`;
     if (sub === 'kiri') {
       const part = (cat) => WARDROBE[cat].map((it) => {
         const own = st.ownsWear(cat, it.id), eq = st.d.wear[cat] === it.id, prev = this.preview?.cat === 'w_' + cat && this.preview.id === it.id;
@@ -154,7 +228,7 @@ export class UI {
       const pv = this.preview && this.preview.cat?.startsWith('w_') ? WARDROBE[this.preview.cat.slice(2)].find((x) => x.id === this.preview.id) : null;
       const foot = pv && !st.ownsWear(this.preview.cat.slice(2), pv.id) ? `<button class="cta buywear" ${st.money < pv.cost ? 'disabled' : ''}>Comprar ${pv.name} <small>${coin}${pv.cost}</small></button>`
         : `<p class="note">Kiri es quien cocina. Viste a tu chef como más te guste: los clientes lo notan.</p>`;
-      return `${seg}<h2>Sombrero</h2><div class="grid">${part('hat')}</div><h2>Delantal</h2><div class="grid">${part('apron')}</div>${foot}`;
+      return `${seg}${foot}<h2>Sombrero</h2><div class="grid">${part('hat')}</div><h2>Delantal</h2><div class="grid">${part('apron')}</div>`;
     }
     if (sub === 'upg') {
       const rows = Object.entries(UPGRADES).map(([id, u]) => {
@@ -162,18 +236,31 @@ export class UI {
         return `<div class="row"><span class="badgeic">${svg(u.icon)}</span><div class="rinfo"><b>${u.name} <small>nivel ${l + 1}/3</small></b><span>${u.desc[l]}${cost != null ? ` → <em>${u.desc[l + 1]}</em>` : ''}</span></div>
           ${cost != null ? `<button class="buy" data-upg="${id}" ${st.money < cost ? 'disabled' : ''}>${coin}${cost}</button>` : `<span class="maxed">${svg('check')}</span>`}</div>`;
       }).join('');
-      return `${seg}<div class="rows">${rows}</div>`;
+      return `${seg}<p class="note">Las mejoras también se ven dentro del camión: nevera más grande, radio, cuchillos, farolillos…</p><div class="rows">${rows}</div>`;
     }
-    const items = COSMETICS[sub].map((it) => {
-      const own = st.owns(sub, it.id), eq = st.d.equip[sub] === it.id, prev = this.preview?.cat === sub && this.preview.id === it.id;
-      const sw = sub === 'paint' || sub === 'wheels' ? `<i class="sw" style="background:${it.color}"></i>`
-        : sub === 'awning' ? `<i class="sw pat-${it.pat}" style="--a:${it.a};--b:${it.b}"></i>` : `<i class="sw roof roof-${it.id}"></i>`;
-      return `<button class="cos ${eq ? 'eq' : ''} ${prev ? 'prev' : ''}" data-cos="${it.id}">${sw}<b>${it.name}</b><span>${eq ? 'Puesto' : own ? 'Tuyo' : `${coin}${it.cost}`}</span>${it.charm ? `<small>+${it.charm} encanto</small>` : ''}</button>`;
+    if (sub === 'tier') {
+      const cur = st.d.tier || 0;
+      const rows = TRUCK_TIERS.map((t, i) => `<div class="row tier ${i === cur ? 'cur' : ''}"><span class="badgeic">${svg('truck')}</span><div class="rinfo"><b>${t.name} ${i === cur ? '<small>el tuyo</small>' : ''}</b><span>${t.desc}</span></div>
+        ${i <= cur ? `<span class="maxed">${svg('check')}</span>` : i === cur + 1 ? `<button class="buy" data-tier="${i}" ${st.money < t.cost ? 'disabled' : ''}>${coin}${t.cost}</button>` : `<span class="maxed lockd">${svg('lock')}</span>`}</div>`).join('');
+      return `${seg}<p class="note">Un camión más grande tiene más cocina por dentro, más presencia en la calle y mejores propinas. Lo que ya has comprado se queda puesto.</p><div class="rows">${rows}</div>`;
+    }
+    let cat = sub, pre = '';
+    if (sub === 'room') {
+      cat = this.roomTab;
+      pre = `<div class="seg small">${ROOM_CATS.map((r) => `<button data-room="${r.id}" class="${cat === r.id ? 'on' : ''}">${r.name}</button>`).join('')}</div>`;
+    }
+    if (sub === 'sign') {
+      pre = `<label class="signedit"><span>Nombre en el letrero</span><input name="signtext" maxlength="18" value="${escapeHtml(st.d.signText)}" autocomplete="off" enterkeyhint="done"></label>`;
+    }
+    const items = COSMETICS[cat].map((it) => {
+      const own = st.owns(cat, it.id), eq = st.d.equip[cat] === it.id, prev = this.preview?.cat === cat && this.preview.id === it.id;
+      return `<button class="cos ${eq ? 'eq' : ''} ${prev ? 'prev' : ''}" data-cos="${it.id}" data-cat="${cat}">${swatch(cat, it)}<b>${it.name}</b><span>${eq ? 'Puesto' : own ? 'Tuyo' : `${coin}${it.cost}`}</span>${it.charm ? `<small>+${it.charm} encanto</small>` : ''}</button>`;
     }).join('');
-    const p = this.preview && this.preview.cat === sub ? COSMETICS[sub].find((x) => x.id === this.preview.id) : null;
-    const foot = p && !st.owns(sub, p.id) ? `<button class="cta buycos" ${st.money < p.cost ? 'disabled' : ''}>Comprar ${p.name} <small>${coin}${p.cost}</small></button>` : `<p class="note">Cada pieza de decoración suma encanto: llegan más clientes y esperan un poco más. Encanto actual: <b>${st.charm()}</b></p>`;
-    return `${seg}<div class="grid">${items}</div>${foot}`;
+    const p = this.preview && this.preview.cat === cat ? COSMETICS[cat].find((x) => x.id === this.preview.id) : null;
+    const foot = p && !st.owns(cat, p.id) ? `<button class="cta buycos" ${st.money < p.cost ? 'disabled' : ''}>Comprar ${p.name} <small>${coin}${p.cost}</small></button>` : `<p class="note">Cada pieza suma encanto: llegan más clientes y esperan un poco más. Encanto actual: <b>${st.charm()}</b></p>`;
+    return `${seg}${pre}${foot}<div class="grid">${items}</div>`;
   }
+  saveSign(v) { this.state.setSignText(v); this.game.truck.apply(this.state.look()); this.toast('Letrero actualizado'); this.game.audio.play('plop'); }
 
   marketHtml() {
     const st = this.state, ids = st.neededIngredients(), cap = st.cap();
@@ -225,29 +312,32 @@ export class UI {
 
   onSheetClick(e) {
     const t = e.target.closest('button'); if (!t || t.disabled) return;
-    const st = this.state, g = this.game;
-    if (t.dataset.district) { if (t.classList.contains('locked')) { g.audio.play('error'); this.toast(`Necesitas ${districtById(t.dataset.district).rep} de reputación`); return; } this.click(); this.selDistrict = t.dataset.district; this.rerender(); return; }
-    if (t.dataset.buff) { st.setBuff(t.dataset.buff); g.audio.play('goal'); this.toast(BUFFS.find((b) => b.id === t.dataset.buff).desc); this.rerender(); return; }
+    const st = this.state, g = this.game, home = this.home;
+    if (t.dataset.district) { if (t.classList.contains('locked')) { g.audio.play('error'); const x = districtById(t.dataset.district); this.toast(x.festival && st.d.rep >= x.rep ? `Solo en días de festival (día ${nextFest(st.d.day)})` : `Necesitas ${x.rep} de reputación`); return; } this.click(); this.selDistrict = t.dataset.district; this.rerender(); return; }
     if (t.dataset.wear) {
       const [cat, id] = t.dataset.wear.split(':');
-      if (st.ownsWear(cat, id)) { st.wear(cat, id); g.garage.dressChef(); g.garage.chef.cheer(); this.preview = null; g.audio.play('plop'); }
-      else { this.preview = { cat: 'w_' + cat, id }; const w = { ...st.d.wear, [cat]: id }; g.garage.previewChef(w.hat, WARDROBE.apron.find((a) => a.id === w.apron).color); this.click(); }
+      if (st.ownsWear(cat, id)) { st.wear(cat, id); home.dressChef(); home.kiri.cheer(); this.preview = null; g.audio.play('plop'); }
+      else { this.preview = { cat: 'w_' + cat, id }; const w = { ...st.d.wear, [cat]: id }; home.previewChef(w.hat, WARDROBE.apron.find((a) => a.id === w.apron).color); this.click(); }
       this.rerender(); return;
     }
-    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { g.garage.dressChef(); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
-    if (t.dataset.go) { this.click(); g.audio.unlock(); g.startDay(t.dataset.go); return; }
-    if (t.dataset.sub) { this.click(); this.subTab = t.dataset.sub; g.truck.apply(st.d.equip); g.garage.dressChef(); this.preview = null; this.renderSheet(); return; }
+    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { home.dressChef(); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
+    if (t.dataset.go) { this.click(); g.audio.unlock(); this.closePanel(); g.startDay(t.dataset.go); return; }
+    if (t.dataset.sub) { this.click(); this.dropPreview(); this.subTab = t.dataset.sub; this.rerender(); this.applyFocus(); return; }
+    if (t.dataset.room) { this.click(); this.dropPreview(); this.roomTab = t.dataset.room; this.rerender(); return; }
+    if (t.dataset.tier) { if (st.buyTier(+t.dataset.tier)) { g.truck.apply(st.look()); home.interior.refresh(); g.audio.play('win'); this.toast(`¡Estrenas ${TRUCK_TIERS[st.d.tier].name}!`); } this.rerender(); return; }
     if (t.dataset.cos) {
-      const cat = this.subTab, id = t.dataset.cos;
-      if (st.owns(cat, id)) { st.equip(cat, id); g.truck.apply(st.d.equip); this.preview = null; g.audio.play('plop'); }
-      else { this.preview = { cat, id }; g.truck.apply({ ...st.d.equip, [cat]: id }); this.click(); }
+      const cat = t.dataset.cat, id = t.dataset.cos, room = ['wall', 'floor', 'decor'].includes(cat);
+      if (st.owns(cat, id)) { st.equip(cat, id); this.preview = null; g.audio.play('plop'); }
+      else { this.preview = { cat, id }; this.click(); }
+      g.truck.apply(st.look(this.preview ? { [cat]: id } : {}));
+      if (room || cat === 'paint' || cat === 'trim') home.interior.refresh(this.preview ? { [cat]: id } : {});
       this.rerender(); return;
     }
-    if (t.classList.contains('buycos')) { const p = this.preview; if (p && st.buyCosmetic(p.cat, p.id)) { g.truck.apply(st.d.equip); g.audio.play('buy'); this.toast('¡Estrenado!'); this.preview = null; } this.rerender(); return; }
-    if (t.dataset.upg) { if (st.upgrade(t.dataset.upg)) { g.audio.play('buy'); this.toast(`${UPGRADES[t.dataset.upg].name} mejorado`); } this.rerender(); return; }
+    if (t.classList.contains('buycos')) { const p = this.preview; if (p && st.buyCosmetic(p.cat, p.id)) { this.preview = null; g.truck.apply(st.look()); home.interior.refresh(); g.audio.play('buy'); this.toast('¡Estrenado!'); } this.rerender(); return; }
+    if (t.dataset.upg) { if (st.upgrade(t.dataset.upg)) { g.audio.play('buy'); this.toast(`${UPGRADES[t.dataset.upg].name} mejorado`); home.interior.refresh(); } this.rerender(); return; }
     if (t.dataset.buy) { const n = st.buy(t.dataset.buy, +t.dataset.q); if (n) g.audio.play('cash'); else g.audio.play('error'); this.rerender(); return; }
     if (t.classList.contains('restock')) { const n = st.restockAll(); if (n) { g.audio.play('cash'); this.toast(`Compradas ${n} piezas`); } this.rerender(); return; }
-    if (t.dataset.learn) { if (st.learn(t.dataset.learn)) { g.audio.play('goal'); this.toast(`Nueva receta: ${RECIPES[t.dataset.learn].name}`); } this.rerender(); return; }
+    if (t.dataset.learn) { if (st.learn(t.dataset.learn)) { g.audio.play('goal'); this.toast(`Nueva receta: ${RECIPES[t.dataset.learn].name}`); home.interior.refresh(); } this.rerender(); return; }
     if (t.classList.contains('settingsbtn')) { this.click(); this.settings(); }
   }
 
@@ -311,7 +401,7 @@ export class UI {
       if (a === 'close') { this.click(); this.close(); if (inGame) this.game.service.paused = false; return; }
       if (a === 'quit') { this.close(); const sv = this.game.service; sv.paused = false; sv.closing = true; sv.time = Math.max(sv.time, 150); sv.customers.forEach((c) => { if (!c.leaving) sv.leave(c, false); }); return; }
       if (a === 'reset') {
-        if (b.dataset.sure) { this.state.reset(); this.game.truck.apply(this.state.d.equip); this.close(); this.showHub(); this.toast('Partida nueva'); return; }
+        if (b.dataset.sure) { this.state.reset(); this.game.truck.apply(this.state.look()); this.home.interior.refresh(); this.home.dressChef(); this.close(); this.showHub(); this.toast('Partida nueva'); return; }
         b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar todo';
       }
     });
@@ -336,6 +426,18 @@ export class UI {
     setTimeout(() => { mid(); setTimeout(() => f.classList.remove('on'), 120); }, 380);
   }
   update() { }
+}
+
+function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+// A little picture for each cosmetic in the grid.
+function swatch(cat, it) {
+  if (cat === 'paint' || cat === 'wheels' || cat === 'trim' || cat === 'wall' || cat === 'floor') return `<i class="sw ${cat === 'floor' ? 'fl fl-' + it.id : ''}" style="background-color:${it.color}"></i>`;
+  if (cat === 'awning') return `<i class="sw pat-${it.pat}" style="--a:${it.a};--b:${it.b}"></i>`;
+  if (cat === 'sign') return it.id === 'off' ? '<i class="sw none"></i>' : `<i class="sw sign" style="background:${it.bg};color:${it.fg};box-shadow:inset 0 0 0 3px ${it.accent}">Aa</i>`;
+  if (cat === 'lights') return it.colors ? `<i class="sw lights">${it.colors.concat(it.colors).slice(0, 5).map((c) => `<em style="background:${c}"></em>`).join('')}</i>` : '<i class="sw none"></i>';
+  if (cat === 'decal') return it.id === 'none' ? '<i class="sw none"></i>' : `<i class="sw decal decal-${it.id}" style="--a:${it.a};--b:${it.b}"></i>`;
+  if (cat === 'decor') return `<i class="sw roof decor-${it.id}"></i>`;
+  return `<i class="sw roof roof-${it.id}"></i>`;
 }
 
 function nextFest(day) { let d = day + 1; while (!isFestivalDay(d)) d++; return isFestivalDay(day) ? day : d; }

@@ -1,6 +1,6 @@
 // Persistent player state plus the helpers that read and change it.
 import { loadSave, writeSave } from '../engine/save.js';
-import { INGREDIENTS, RECIPES, STARTER_RECIPES, COSMETICS, UPGRADES, upg, DISTRICTS, VIPS, GOAL_POOL, BIN_ORDER, WARDROBE, STORY, isFestivalDay } from './data.js';
+import { INGREDIENTS, RECIPES, STARTER_RECIPES, COSMETICS, TRUCK_TIERS, UPGRADES, upg, DISTRICTS, VIPS, GOAL_POOL, BIN_ORDER, WARDROBE, STORY, isFestivalDay } from './data.js';
 
 function fresh() {
   return {
@@ -8,8 +8,9 @@ function fresh() {
     stock: { salmon: 8, cucumber: 8 },
     recipes: [...STARTER_RECIPES],
     upgrades: { knife: 0, tray: 0, speaker: 0, fridge: 0, lantern: 0, sign: 0 },
-    owned: { paint: ['mint'], awning: ['red'], roof: ['none'], wheels: ['white'] },
-    equip: { paint: 'mint', awning: 'red', roof: 'none', wheels: 'white' },
+    owned: Object.fromEntries(Object.entries(COSMETICS).map(([k, v]) => [k, v.filter((x) => !x.cost).map((x) => x.id)])),
+    equip: Object.fromEntries(Object.entries(COSMETICS).map(([k, v]) => [k, v[0].id])),
+    tier: 0, signText: 'Wasabi Wagon', talked: {},
     vip: {}, goals: null, buff: null, buffDay: 0, deal: null, dealDay: 0, festivals: 0,
     wardrobe: { hat: ['band'], apron: ['indigo'] }, wear: { hat: 'band', apron: 'indigo' },
     stats: { served: 0, earned: 0, bestCombo: 0, days: 0 },
@@ -21,6 +22,13 @@ export class State {
     const s = loadSave();
     this.d = s ? { ...fresh(), ...s, stats: { ...fresh().stats, ...(s.stats || {}) } } : fresh();
     if (!this.d.wardrobe) { this.d.wardrobe = fresh().wardrobe; this.d.wear = fresh().wear; }
+    // older saves: add the new cosmetic categories with their free items
+    const f = fresh();
+    for (const k of Object.keys(COSMETICS)) {
+      this.d.owned[k] = [...new Set([...(f.owned[k] || []), ...(this.d.owned[k] || [])])];
+      if (!this.d.equip[k]) this.d.equip[k] = f.equip[k];
+    }
+    this.d.talked ||= {};
     if (!this.d.goals) this.rollGoals();
     this.listeners = new Set();
   }
@@ -86,7 +94,16 @@ export class State {
     this.d.money -= it.cost; this.d.owned[cat].push(id); this.d.equip[cat] = id; this.save(); return true;
   }
   equip(cat, id) { if (!this.owns(cat, id)) return false; this.d.equip[cat] = id; this.save(); return true; }
-  charm() { let c = 0; for (const cat of Object.keys(COSMETICS)) c += COSMETICS[cat].find((x) => x.id === this.d.equip[cat])?.charm || 0; return c; }
+  charm() { let c = this.tier().charm; for (const cat of Object.keys(COSMETICS)) c += COSMETICS[cat].find((x) => x.id === this.d.equip[cat])?.charm || 0; return c; }
+  tier() { return TRUCK_TIERS[this.d.tier || 0]; }
+  buyTier(i) {
+    const t = TRUCK_TIERS[i];
+    if (!t || i !== (this.d.tier || 0) + 1 || this.d.money < t.cost) return false;
+    this.d.money -= t.cost; this.d.tier = i; this.save(); return true;
+  }
+  setSignText(t) { this.d.signText = String(t || '').trim().slice(0, 18) || 'Wasabi Wagon'; this.save(); }
+  // what the truck looks like right now (cosmetics plus size and name)
+  look(over = {}) { return { ...this.d.equip, tier: this.d.tier || 0, signText: this.d.signText, ...over }; }
 
   unlocked(d) { return this.d.rep >= d.rep && (!d.festival || isFestivalDay(this.d.day)); }
   festivalToday() { return isFestivalDay(this.d.day) && this.d.rep >= 15; }
@@ -100,6 +117,14 @@ export class State {
     return this.d.deal;
   }
   price(id) { return Math.max(1, Math.ceil(INGREDIENTS[id].cost * (this.deal() === id ? 0.5 : 1))); }
+  // the two neighbours who have a tip for you today
+  tipPair() {
+    if (this.d.tipDay !== this.d.day || !this.d.tipPair) {
+      const ids = ['yuzu', 'tako', 'mei', 'gen', 'rina'].sort(() => Math.random() - 0.5);
+      this.d.tipPair = ids.slice(0, 2); this.d.tipDay = this.d.day;
+    }
+    return this.d.tipPair;
+  }
   buff() { return this.d.buffDay === this.d.day ? this.d.buff : null; }
   setBuff(id) { this.d.buff = id; this.d.buffDay = this.d.day; this.save(); }
 

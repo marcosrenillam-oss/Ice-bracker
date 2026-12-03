@@ -180,12 +180,48 @@ export function awningTex(a, b, pat) {
   }, { repeat: true });
 }
 
-export function signTex(text, bg = '#1E3B34', fg = '#FFF9F0', accent = '#A6D13A') {
-  return canvasTex(`sign:${text}${bg}${fg}`, 512, 128, (g, w, h) => {
+export function signTex(text, bg = '#1E3B34', fg = '#FFF9F0', accent = '#A6D13A', glow = false) {
+  return canvasTex(`sign:${text}${bg}${fg}${accent}${glow}`, 512, 128, (g, w, h) => {
     g.fillStyle = bg; rr(g, 4, 4, w - 8, h - 8, 28); g.fill();
     g.strokeStyle = accent; g.lineWidth = 6; rr(g, 14, 14, w - 28, h - 28, 20); g.stroke();
-    g.fillStyle = fg; g.font = '800 64px "Baloo 2", ui-rounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(text, w / 2, h / 2 + 5);
+    // shrink long names so they always fit inside the frame
+    let size = 64; g.font = `800 ${size}px "Baloo 2", ui-rounded, system-ui, sans-serif`;
+    while (size > 26 && g.measureText(text).width > w - 70) { size -= 2; g.font = `800 ${size}px "Baloo 2", ui-rounded, system-ui, sans-serif`; }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (glow) { g.shadowColor = fg; g.shadowBlur = 18; }
+    g.fillStyle = fg; g.fillText(text, w / 2, h / 2 + 5);
+  });
+}
+
+// Side stickers for the truck: transparent canvases painted with a motif.
+export function decalTex(kind, a = '#FFF9F0', b = '#E8455B') {
+  return canvasTex(`decal:${kind}${a}${b}`, 512, 256, (g, w, h) => {
+    seed(kind.length * 97);
+    const petal = (x, y, r, rot) => { g.save(); g.translate(x, y); g.rotate(rot); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(r, -r * 0.8, r * 1.4, r * 0.3, 0, r * 1.3); g.bezierCurveTo(-r * 1.4, r * 0.3, -r, -r * 0.8, 0, 0); g.fill(); g.restore(); };
+    if (kind === 'sakura') {
+      for (let i = 0; i < 9; i++) { const x = 40 + rand() * (w - 80), y = 40 + rand() * (h - 80), r = 14 + rand() * 18; g.fillStyle = i % 3 ? a : b; for (let k = 0; k < 5; k++) petal(x, y, r, k * 1.2566); g.fillStyle = '#F2C14E'; g.beginPath(); g.arc(x, y, r * 0.25, 0, 7); g.fill(); }
+    } else if (kind === 'waves') {
+      g.lineWidth = 14; g.lineCap = 'round';
+      for (let row = 0; row < 3; row++) { g.strokeStyle = row % 2 ? a : b; g.beginPath(); for (let x = -20; x <= w + 20; x += 8) { const y = h * 0.35 + row * 46 + Math.sin(x / 38 + row) * 16; x === -20 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+    } else if (kind === 'fish') {
+      for (let i = 0; i < 3; i++) {
+        const x = 110 + i * 150, y = 90 + (i % 2) * 70; g.fillStyle = i % 2 ? b : a;
+        g.beginPath(); g.ellipse(x, y, 58, 30, 0, 0, 7); g.fill();
+        g.beginPath(); g.moveTo(x - 48, y); g.lineTo(x - 92, y - 30); g.lineTo(x - 92, y + 30); g.closePath(); g.fill();
+        g.fillStyle = '#2A1E1B'; g.beginPath(); g.arc(x + 30, y - 6, 6, 0, 7); g.fill();
+      }
+    } else if (kind === 'stripes') {
+      g.fillStyle = a; g.fillRect(0, h * 0.62, w, 26); g.fillStyle = b; g.fillRect(0, h * 0.62 + 34, w, 14);
+    } else if (kind === 'kotobuki') {
+      g.fillStyle = b; g.beginPath(); g.arc(w / 2, h / 2, 104, 0, 7); g.fill();
+      g.strokeStyle = a; g.lineWidth = 10; g.beginPath(); g.arc(w / 2, h / 2, 88, 0, 7); g.stroke();
+      g.fillStyle = a; g.font = '800 120px "Baloo 2", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('寿', w / 2, h / 2 + 6);
+    } else if (kind === 'stars') {
+      for (let i = 0; i < 14; i++) {
+        const x = 30 + rand() * (w - 60), y = 30 + rand() * (h - 60), r = 8 + rand() * 16; g.fillStyle = i % 2 ? a : b;
+        g.beginPath(); for (let k = 0; k < 10; k++) { const rr2 = k % 2 ? r * 0.45 : r, an = k * Math.PI / 5 - Math.PI / 2; g.lineTo(x + Math.cos(an) * rr2, y + Math.sin(an) * rr2); } g.fill();
+      }
+    }
   });
 }
 

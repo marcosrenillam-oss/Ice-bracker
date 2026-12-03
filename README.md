@@ -32,5 +32,6 @@ El progreso se guarda en el navegador (localStorage).
 
 ## Créditos
 
-Los personajes (Cube Pets), los árboles y plantas (Nature Kit) y los coches del camino (Car Kit) son de
-[Kenney](https://kenney.nl), con licencia CC0. Están en `public/models/`, cada kit con su `LICENSE.txt`.
+Los personajes (Cube Pets), los árboles y plantas (Nature Kit), los coches del camino (Car Kit), la vajilla y la
+comida (Food Kit), los muebles del interior (Furniture Kit) y las casas y el mobiliario del barrio (Fantasy Town Kit y
+City Kit Suburban) son de [Kenney](https://kenney.nl), con licencia CC0. Están en `public/models/`, cada kit con su `LICENSE.txt`.

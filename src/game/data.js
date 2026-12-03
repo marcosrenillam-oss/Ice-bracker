@@ -91,6 +91,13 @@ export const upg = {
   rate: (l) => [1, 1.15, 1.3][l],
 };
 
+// Truck sizes. Each step is a bigger body, a bigger kitchen inside and better business.
+export const TRUCK_TIERS = [
+  { id: 'kei',  name: 'Furgoneta kei',    desc: 'La vieja furgoneta de la abuela Hana.', cost: 0,    boxL: 2.25, boxH: 1.9,  cabL: 1.2,  W: 1.78, tip: 1,    charm: 0, axles: 2 },
+  { id: 'step', name: 'Camioneta',        desc: 'Más larga y alta: una cocina con sitio para moverse. Propinas +10%.', cost: 600,  boxL: 3.0,  boxH: 2.05, cabL: 1.25, W: 1.9,  tip: 1.1,  charm: 3, axles: 2 },
+  { id: 'big',  name: 'Gran food truck',  desc: 'Un camión de verdad, con doble eje y barra larga. Propinas +20%.', cost: 1500, boxL: 3.9,  boxH: 2.2,  cabL: 1.3,  W: 2.0,  tip: 1.2,  charm: 6, axles: 3 },
+];
+
 // Cosmetics. Each equipped item adds charm, which brings slightly more and slightly calmer customers.
 export const COSMETICS = {
   paint: [
@@ -98,17 +105,57 @@ export const COSMETICS = {
     { id: 'butter',  name: 'Mantequilla', color: '#FFD98A', cost: 60, charm: 1 },
     { id: 'sakura',  name: 'Sakura',      color: '#FFB3C7', cost: 80, charm: 1 },
     { id: 'sky',     name: 'Cielo',       color: '#8FC6FF', cost: 80, charm: 1 },
+    { id: 'lilac',   name: 'Lila',        color: '#C9B3F2', cost: 80, charm: 1 },
+    { id: 'peach',   name: 'Melocotón',   color: '#FFB98A', cost: 80, charm: 1 },
+    { id: 'cream',   name: 'Crema',       color: '#F6EBD8', cost: 70, charm: 1 },
     { id: 'wasabi',  name: 'Wasabi',      color: '#A6D13A', cost: 100, charm: 2 },
+    { id: 'matcha',  name: 'Matcha',      color: '#6E9F57', cost: 120, charm: 2 },
+    { id: 'ocean',   name: 'Océano',      color: '#3A7CA5', cost: 120, charm: 2 },
     { id: 'maguro',  name: 'Maguro',      color: '#E8455B', cost: 140, charm: 2 },
     { id: 'goma',    name: 'Sésamo negro', color: '#2F3437', cost: 180, charm: 3 },
+  ],
+  trim: [
+    { id: 'cream',   name: 'Crema',    color: '#FFF9F0', cost: 0, charm: 0 },
+    { id: 'white',   name: 'Blanco',   color: '#FFFFFF', cost: 30, charm: 0 },
+    { id: 'gold',    name: 'Dorado',   color: '#F2C14E', cost: 90, charm: 1 },
+    { id: 'red',     name: 'Rojo',     color: '#E8455B', cost: 60, charm: 1 },
+    { id: 'navy',    name: 'Marino',   color: '#2B4C7E', cost: 60, charm: 1 },
+    { id: 'pink',    name: 'Rosa',     color: '#FF8FA3', cost: 60, charm: 1 },
+    { id: 'black',   name: 'Negro',    color: '#2F3437', cost: 80, charm: 1 },
   ],
   awning: [
     { id: 'red',     name: 'Rayas rojas',   a: '#E8455B', b: '#FFF9F0', pat: 'stripe', cost: 0, charm: 0 },
     { id: 'green',   name: 'Rayas wasabi',  a: '#5FA33A', b: '#FFF9F0', pat: 'stripe', cost: 50, charm: 1 },
     { id: 'navy',    name: 'Marinero',      a: '#2B4C7E', b: '#FFF9F0', pat: 'stripe', cost: 70, charm: 1 },
+    { id: 'pink',    name: 'Rayas rosa',    a: '#FF8FA3', b: '#FFF9F0', pat: 'stripe', cost: 70, charm: 1 },
+    { id: 'sun',     name: 'Rayas sol',     a: '#F2C14E', b: '#FFF9F0', pat: 'stripe', cost: 70, charm: 1 },
     { id: 'wave',    name: 'Olas seigaiha', a: '#3A7CA5', b: '#DDEFF7', pat: 'wave', cost: 120, charm: 2 },
     { id: 'dots',    name: 'Lunares',       a: '#FFB3C7', b: '#E8455B', pat: 'dots', cost: 110, charm: 2 },
     { id: 'check',   name: 'Ichimatsu',     a: '#1E3B34', b: '#A6D13A', pat: 'check', cost: 150, charm: 2 },
+  ],
+  sign: [
+    { id: 'forest', name: 'Bosque',     bg: '#1E3B34', fg: '#FFF9F0', accent: '#A6D13A', cost: 0, charm: 0 },
+    { id: 'off',    name: 'Sin cartel', bg: '#000', fg: '#000', accent: '#000', cost: 0, charm: 0 },
+    { id: 'wood',   name: 'Madera',     bg: '#B98552', fg: '#FFF9F0', accent: '#7A4E2B', cost: 50, charm: 1 },
+    { id: 'red',    name: 'Rojo farol', bg: '#E8455B', fg: '#FFF9F0', accent: '#FFD98A', cost: 60, charm: 1 },
+    { id: 'cream',  name: 'Crema',      bg: '#FFF9F0', fg: '#1E3B34', accent: '#E8455B', cost: 60, charm: 1 },
+    { id: 'navy',   name: 'Noche',      bg: '#1D2A4A', fg: '#FFD98A', accent: '#8FC6FF', cost: 80, charm: 1 },
+    { id: 'neon',   name: 'Neón',       bg: '#16121F', fg: '#FF8FD8', accent: '#7DE3FF', cost: 160, charm: 3, glow: true },
+  ],
+  decal: [
+    { id: 'none',     name: 'Sin pegatinas', cost: 0, charm: 0 },
+    { id: 'stripes',  name: 'Franjas',       a: '#FFF9F0', b: '#E8455B', cost: 40, charm: 1 },
+    { id: 'sakura',   name: 'Flores de cerezo', a: '#FFF9F0', b: '#FF8FA3', cost: 90, charm: 2 },
+    { id: 'waves',    name: 'Olas',          a: '#FFF9F0', b: '#3A7CA5', cost: 90, charm: 2 },
+    { id: 'fish',     name: 'Pececitos',     a: '#FF8E5E', b: '#FFF9F0', cost: 100, charm: 2 },
+    { id: 'stars',    name: 'Estrellitas',   a: '#FFD98A', b: '#FFF9F0', cost: 100, charm: 2 },
+    { id: 'kotobuki', name: 'Sello 寿',       a: '#FFF9F0', b: '#E8455B', cost: 140, charm: 3 },
+  ],
+  lights: [
+    { id: 'none',   name: 'Sin luces',      cost: 0, charm: 0 },
+    { id: 'warm',   name: 'Bombillas cálidas', colors: ['#FFD98A'], cost: 80, charm: 1 },
+    { id: 'party',  name: 'Bombillas de colores', colors: ['#E8455B', '#F2C14E', '#5FA33A', '#3A7CA5', '#FF8FA3'], cost: 120, charm: 2 },
+    { id: 'sakura', name: 'Luces sakura',   colors: ['#FFB3C7', '#FFF9F0'], cost: 120, charm: 2 },
   ],
   roof: [
     { id: 'none',    name: 'Nada',            cost: 0, charm: 0 },
@@ -123,11 +170,40 @@ export const COSMETICS = {
     { id: 'gold',    name: 'Llanta dorada', color: '#F2C14E', cost: 90, charm: 1 },
     { id: 'red',     name: 'Llanta roja',   color: '#E8455B', cost: 70, charm: 1 },
     { id: 'mint',    name: 'Llanta menta',  color: '#8FD9C2', cost: 70, charm: 1 },
+    { id: 'pink',    name: 'Llanta rosa',   color: '#FF8FA3', cost: 70, charm: 1 },
+    { id: 'black',   name: 'Llanta negra',  color: '#2F3437', cost: 80, charm: 1 },
+  ],
+  // inside the truck
+  wall: [
+    { id: 'cream',  name: 'Crema',      color: '#F6EBD8', cost: 0, charm: 0 },
+    { id: 'mint',   name: 'Menta',      color: '#CDEFE3', cost: 40, charm: 1 },
+    { id: 'pink',   name: 'Rosa',       color: '#FBD9E1', cost: 40, charm: 1 },
+    { id: 'sky',    name: 'Cielo',      color: '#D6E9FB', cost: 40, charm: 1 },
+    { id: 'wood',   name: 'Madera',     color: '#D9B48A', cost: 70, charm: 1, wood: true },
+    { id: 'navy',   name: 'Noche',      color: '#2E3D5C', cost: 80, charm: 2 },
+  ],
+  floor: [
+    { id: 'oak',    name: 'Roble',      color: '#C98B55', cost: 0, charm: 0 },
+    { id: 'light',  name: 'Haya clara', color: '#E3C08E', cost: 50, charm: 1 },
+    { id: 'tatami', name: 'Tatami',     color: '#C9C27A', cost: 90, charm: 2, tatami: true },
+    { id: 'tiles',  name: 'Azulejos',   color: '#DDE7EA', cost: 70, charm: 1, tiles: true },
+    { id: 'dark',   name: 'Nogal',      color: '#7A4E2B', cost: 70, charm: 1 },
+  ],
+  decor: [
+    { id: 'none',   name: 'Nada',            cost: 0, charm: 0 },
+    { id: 'plants', name: 'Plantitas',       cost: 50, charm: 1 },
+    { id: 'rug',    name: 'Alfombra y cojín', cost: 60, charm: 1 },
+    { id: 'poster', name: 'Póster de olas',  cost: 70, charm: 1 },
+    { id: 'cat',    name: 'Gato de la suerte', cost: 120, charm: 2 },
+    { id: 'cozy',   name: 'Rincón acogedor', cost: 180, charm: 3 },
   ],
 };
 export const COSMETIC_TABS = [
-  { id: 'paint', name: 'Pintura' }, { id: 'awning', name: 'Toldo' }, { id: 'roof', name: 'Techo' }, { id: 'wheels', name: 'Ruedas' },
+  { id: 'tier', name: 'Modelo' }, { id: 'paint', name: 'Pintura' }, { id: 'trim', name: 'Detalles' }, { id: 'awning', name: 'Toldo' },
+  { id: 'sign', name: 'Letrero' }, { id: 'decal', name: 'Pegatinas' }, { id: 'lights', name: 'Luces' }, { id: 'roof', name: 'Techo' },
+  { id: 'wheels', name: 'Ruedas' }, { id: 'room', name: 'Interior' }, { id: 'kiri', name: 'Kiri' }, { id: 'upg', name: 'Mejoras' },
 ];
+export const ROOM_CATS = [{ id: 'wall', name: 'Paredes' }, { id: 'floor', name: 'Suelo' }, { id: 'decor', name: 'Decoración' }];
 
 export const SPECIES = {
   cat:      { name: 'gato',     models: ['cat'] },
@@ -201,6 +277,20 @@ export const BUFFS = [
   { id: 'crowd', name: 'Cartel nuevo', desc: 'Llegan más clientes hoy', who: 'Mei, la de los helados' },
   { id: 'fish', name: 'Sobras del puerto', desc: '+4 de pescado gratis al salir', who: 'el viejo Gen, pescador' },
   { id: 'dance', name: 'Paso de baile', desc: 'El baile se recarga el doble de rápido', who: 'Rina, la de los crepes' },
+];
+
+// Neighbours who hang around the plaza at home. Two of them have a tip for you each day.
+export const NEIGHBORS = [
+  { id: 'yuzu', name: 'Yuzu', model: 'bunny', outfit: '#F2C14E', hat: 'bow', buff: 'tips', job: 'Vende taiyaki en la esquina', spot: [5.2, 3.6],
+    lines: ['¡Huele a arroz recién hecho desde aquí!', 'Mis taiyaki y tu sushi: ¡el barrio come de lujo!', 'Si sonríes al cobrar, la propina sube sola.'] },
+  { id: 'tako', name: 'Don Tako', model: 'hog', outfit: '#E8455B', hat: 'band', buff: 'calm', job: 'El del takoyaki', spot: [-6.2, 3.8],
+    lines: ['Con musiquita de olas la gente espera sin prisa.', 'Yo empecé con un carrito de madera, ¿sabes?', 'Tu abuela me enseñó a doblar el papel de los takoyaki.'] },
+  { id: 'mei', name: 'Mei', model: 'cat', outfit: '#FF8FA3', hat: 'flower', buff: 'crowd', job: 'Hace helados de matcha', spot: [1.8, -3.2],
+    lines: ['¡Un cartel bonito y la gente viene sola!', 'Hoy he inventado helado de sésamo negro.', 'Kiri, ¿me guardas un maki para la merienda?'] },
+  { id: 'gen', name: 'El viejo Gen', model: 'polar', outfit: '#2B4C7E', hat: 'cap', buff: 'fish', job: 'Pescador, vende en el mercado', spot: [6.6, -2.2],
+    lines: ['El salmón de hoy ha salido de madrugada.', 'Si me compras pronto, te guardo lo mejor.', 'Hana siempre pedía el atún más rojo del puerto.'] },
+  { id: 'rina', name: 'Rina', model: 'deer', outfit: '#8E6CCF', hat: 'beanie', buff: 'dance', job: 'La de los crepes', spot: [-1.5, 5.2],
+    lines: ['¡Un pasito de baile y los clientes se alegran!', 'Ayer bailé tanto que se me quemó un crepe.', '¿Vas al festival? ¡Dicen que habrá fuegos!'] },
 ];
 
 // The long goal: grandma Hana's dream of a real restaurant, in steps.

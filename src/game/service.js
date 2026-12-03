@@ -9,6 +9,7 @@ import { mat, piece, dish, rollLog, fishBlock } from './food.js';
 import { woodTex, bambooTex, radialTex } from './tex.js';
 import { Env, backdrop, animateBackdrop } from './world.js';
 import { Customer } from './customer.js';
+import { model } from './assets.js';
 
 const CY = 0.62;          // counter height (outside ground is y = 0)
 const CAM_H = 0.72;       // camera height above the counter
@@ -51,48 +52,54 @@ export class Service {
     const flap = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), this.awnMat); flap.position.y = 0.25; this.awn.add(flap);
     for (let i = 0; i < 12; i++) { const sc = new THREE.Mesh(new THREE.CircleGeometry(1 / 24, 16, Math.PI, Math.PI), this.awnMat); sc.position.set(-0.5 + (i + 0.5) / 12, 0, 0); this.awn.add(sc); }
     this.awnTrim = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.025, 0.02), mat('#FFF9F0')); this.awnTrim.position.y = 0.012; this.awn.add(this.awnTrim);
-    // stations
+    // stations: Kenney low-poly kitchenware where it exists, flat-shaded simple shapes where it doesn't
+    const flat = (c, o = {}) => mat(c, { flatShading: true, ...o });
+    const kb = (key, sc, rot = 0) => { const o = model(key, null, sc); o.rotation.y = rot; o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
     this.board = new THREE.Group(); s.add(this.board);
-    const bw = 0.9, bd = 0.5;
-    this.board.add(M(rb(bw, 0.05, bd, 0.02), new THREE.MeshStandardMaterial({ map: woodTex('#EBCB99', 'hinoki'), roughness: 0.7 }), 0, 0.025, 0));
-    this.mat = new THREE.Group(); this.mat.position.y = 0.052; this.board.add(this.mat);
+    const bw = 0.9, bs = bw / 0.84; // the Japanese board, turned long side across
+    this.board.add(kb('food/cutting-board-japanese', bs, Math.PI / 2));
+    const bTop = 0.08 * bs;
+    this.mat = new THREE.Group(); this.mat.position.y = bTop; this.board.add(this.mat);
     const bt = bambooTex(); bt.repeat.set(1, 1);
-    this.matMesh = M(rb(0.62, 0.012, 0.42, 0.005, 1), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.7 }), 0, 0.006, 0); this.mat.add(this.matMesh);
-    this.content = new THREE.Group(); this.content.position.y = 0.065; this.board.add(this.content);
+    this.matMesh = M(rb(0.62, 0.012, 0.4, 0.005, 1), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.7 }), 0, 0.006, 0); this.mat.add(this.matMesh);
+    this.content = new THREE.Group(); this.content.position.y = bTop + 0.013; this.board.add(this.content);
     this.knife = new THREE.Group(); this.board.add(this.knife);
-    const blade = M(rb(0.34, 0.07, 0.012, 0.005, 1), mat('#E5ECEF', { metalness: 0.85, roughness: 0.2 }), 0.12, 0, 0); this.knife.add(blade);
-    this.knife.add(M(rb(0.16, 0.035, 0.03, 0.012), mat('#5A3A22', { roughness: 0.6 }), -0.12, 0.012, 0));
-    this.knifeRest = new THREE.Vector3(0.385, 0.062, 0.02); this.knifeRot = new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2); this.knife.position.copy(this.knifeRest); this.knife.rotation.copy(this.knifeRot);
+    const cleaver = kb('food/cooking-knife-chopping', 0.8); cleaver.rotation.set(-Math.PI / 2, 0, 0); cleaver.position.x = 0.04; this.knife.add(cleaver);
+    this.knifeRest = new THREE.Vector3(0.36, bTop + 0.02, 0.02); this.knifeRot = new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2); this.knife.position.copy(this.knifeRest); this.knife.rotation.copy(this.knifeRot);
     this.boardBase = bw;
 
+    // rice: a pot of steaming rice with a paddle
     this.rice = new THREE.Group(); s.add(this.rice);
-    this.rice.add(M(new THREE.CylinderGeometry(0.15, 0.14, 0.2, 28), mat('#FFF9F0', { roughness: 0.4 }), 0, 0.1, 0));
-    this.rice.add(M(new THREE.CylinderGeometry(0.152, 0.152, 0.03, 28), mat('#E8455B', { roughness: 0.4 }), 0, 0.17, 0));
-    const lid = M(new THREE.SphereGeometry(0.15, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat('#FFF9F0', { roughness: 0.35 }), 0, 0.2, 0); lid.scale.y = 0.45; this.rice.add(lid);
-    this.rice.add(M(rb(0.08, 0.03, 0.03, 0.012), mat('#2F3437'), 0, 0.27, 0));
+    this.rice.add(kb('food/pot', 0.5, Math.PI / 2));
+    const mound = M(new THREE.SphereGeometry(0.145, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), flat('#FFFDF6', { roughness: 0.8 }), 0, 0.15, 0); mound.scale.y = 0.42; this.rice.add(mound);
+    const paddle = new THREE.Group(); paddle.position.set(0.07, 0.17, 0.02); paddle.rotation.z = -0.7; this.rice.add(paddle);
+    paddle.add(M(new THREE.BoxGeometry(0.03, 0.2, 0.012), flat('#E2BE84'), 0, 0.1, 0));
+    paddle.add(M(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 7), flat('#E2BE84'), 0, 0, 0));
     this.riceGlow = mat('#A6D13A', { emissive: '#A6D13A', emissiveIntensity: 0.8 });
-    this.rice.add(M(new THREE.SphereGeometry(0.012, 8, 6), this.riceGlow, 0, 0.12, 0.15));
-    const riceBowl = piece('rice'); riceBowl.position.set(0, 0.29, 0); riceBowl.visible = false; this.rice.add(riceBowl);
-    this.riceBase = 0.32;
+    this.rice.add(M(new THREE.SphereGeometry(0.014, 6, 4), this.riceGlow, 0, 0.09, 0.17));
+    const riceBowl = piece('rice'); riceBowl.position.set(0, 0.24, 0); riceBowl.visible = false; this.rice.add(riceBowl);
+    this.riceBase = 0.41;
 
+    // nori sheets stacked on a wooden plate
     this.nori = new THREE.Group(); s.add(this.nori);
-    this.nori.add(M(rb(0.34, 0.03, 0.26, 0.01), mat('#B98552'), 0, 0.015, 0));
-    for (let i = 0; i < 6; i++) { const n = piece('nori'); n.position.y = 0.035 + i * 0.012; n.rotation.y = (i % 2 ? 1 : -1) * 0.05; this.nori.add(n); }
-    this.noriBase = 0.34;
+    this.nori.add(kb('food/plate-rectangle', 0.44));
+    for (let i = 0; i < 6; i++) { const n = piece('nori'); n.position.y = 0.05 + i * 0.012; n.rotation.y = (i % 2 ? 1 : -1) * 0.05; this.nori.add(n); }
+    this.noriBase = 0.38;
 
+    // green tea: a low-poly iron pot and two cups
     this.tea = new THREE.Group(); s.add(this.tea);
-    const iron = mat('#3A3F44', { roughness: 0.45, metalness: 0.4 });
-    const pot = M(new THREE.SphereGeometry(0.11, 20, 14), iron, 0, 0.1, 0); pot.scale.y = 0.85; this.tea.add(pot);
-    const spout = M(new THREE.CylinderGeometry(0.015, 0.03, 0.12, 10), iron, 0.12, 0.13, 0); spout.rotation.z = -0.9; this.tea.add(spout);
-    const handle = M(new THREE.TorusGeometry(0.08, 0.008, 6, 20, Math.PI), mat('#B98552'), 0, 0.18, 0); this.tea.add(handle);
-    this.tea.add(M(new THREE.SphereGeometry(0.025, 10, 8), iron, 0, 0.2, 0));
-    for (let i = 0; i < 2; i++) { const c = dish('tea'); c.scale.setScalar(0.55); c.position.set(-0.13 + i * 0.05, 0, 0.1 - i * 0.04); this.tea.add(c); }
-    this.teaBase = 0.34;
+    const iron = flat('#3A3F44', { roughness: 0.45, metalness: 0.3 });
+    const pot = M(new THREE.SphereGeometry(0.11, 8, 6), iron, 0, 0.1, 0); pot.scale.y = 0.85; this.tea.add(pot);
+    const spout = M(new THREE.CylinderGeometry(0.015, 0.03, 0.12, 6), iron, 0.12, 0.13, 0); spout.rotation.z = -0.9; this.tea.add(spout);
+    const handle = M(new THREE.TorusGeometry(0.08, 0.009, 4, 10, Math.PI), flat('#B98552'), 0, 0.18, 0); this.tea.add(handle);
+    this.tea.add(M(new THREE.SphereGeometry(0.025, 6, 4), iron, 0, 0.2, 0));
+    for (let i = 0; i < 2; i++) { const c = kb('food/cup-tea', 0.42, i * 0.6); c.position.set(-0.15 + i * 0.07, 0, 0.1 - i * 0.05); this.tea.add(c); }
+    this.teaBase = 0.36;
 
+    // miso: a big soup bowl with a ladle
     this.miso = new THREE.Group(); s.add(this.miso);
-    this.miso.add(M(new THREE.CylinderGeometry(0.14, 0.12, 0.14, 24), mat('#9C2B2B', { roughness: 0.4 }), 0, 0.07, 0));
-    const soup = M(new THREE.CircleGeometry(0.13, 24), mat('#C98A3E', { roughness: 0.2 }), 0, 0.13, 0); soup.rotation.x = -Math.PI / 2; this.miso.add(soup);
-    const ladle = M(new THREE.CylinderGeometry(0.01, 0.01, 0.3, 6), mat('#B98552'), 0.05, 0.2, 0); ladle.rotation.z = 0.5; this.miso.add(ladle);
+    this.miso.add(kb('food/bowl-soup', 0.62));
+    const ladle = M(new THREE.CylinderGeometry(0.01, 0.01, 0.3, 5), flat('#B98552'), 0.06, 0.2, 0); ladle.rotation.z = 0.5; this.miso.add(ladle);
     this.misoBase = 0.32;
 
     // steam puffs over rice cooker and miso
@@ -115,10 +122,13 @@ export class Service {
     const ids = this.state.neededIngredients();
     for (const id of ids) {
       const g = new THREE.Group();
-      const tray = M(rb(0.34, 0.08, 0.26, 0.03), mat('#DDE3E6', { metalness: 0.5, roughness: 0.3 }), 0, 0.04, 0); g.add(tray);
-      g.add(M(rb(0.3, 0.02, 0.22, 0.01), mat('#9DB0B8', { metalness: 0.4, roughness: 0.4 }), 0, 0.075, 0));
+      // a wooden masu box: rim, darker floor, three pieces piled up
+      const wood = mat('#D9A86C', { flatShading: true, roughness: 0.7 }), inner = mat('#B98552', { flatShading: true, roughness: 0.8 });
+      g.add(M(new THREE.BoxGeometry(0.34, 0.03, 0.26), wood, 0, 0.015, 0));
+      for (const [x, z, w, d] of [[0, -0.12, 0.34, 0.02], [0, 0.12, 0.34, 0.02], [-0.16, 0, 0.02, 0.26], [0.16, 0, 0.02, 0.26]]) g.add(M(new THREE.BoxGeometry(w, 0.07, d), wood, x, 0.05, z));
+      g.add(M(new THREE.BoxGeometry(0.3, 0.005, 0.22), inner, 0, 0.032, 0));
       const fill = new THREE.Group(); g.add(fill);
-      for (let i = 0; i < 3; i++) { const p = piece(id); p.position.set(-0.07 + i * 0.07, 0.08 + (i % 2) * 0.012, (i - 1) * 0.04); p.rotation.y = (i - 1) * 0.3; p.scale.setScalar(0.85); fill.add(p); }
+      for (let i = 0; i < 3; i++) { const p = piece(id); p.position.set(-0.075 + i * 0.075, 0.045 + (i % 2) * 0.014, (i - 1) * 0.035); p.rotation.y = (i - 1) * 0.3; p.scale.setScalar(1.05); fill.add(p); }
       this.scene.add(g);
       this.bins.push({ id, obj: g, fill, base: 0.34 });
     }
@@ -175,7 +185,7 @@ export class Service {
     this.rivalScore = 0; this.rivalGoal = Math.round(170 + this.state.d.rep * 2);
     this.$('.rival').classList.toggle('hidden', !this.festival); this.$('.clockbar').classList.toggle('hidden', this.festival);
     if (this.festival) {
-      if (!this.rival) { this.rival = new Truck(); this.rival.apply({ paint: 'maguro', awning: 'navy', roof: 'lanterns', wheels: 'gold' }); this.scene.add(this.rival.group); }
+      if (!this.rival) { this.rival = new Truck(); this.rival.apply({ paint: 'maguro', awning: 'navy', roof: 'lanterns', wheels: 'gold', signText: 'Rival Roll', sign: 'navy', lights: 'warm' }); this.scene.add(this.rival.group); }
       this.rival.group.visible = true; this.rival.setNight(1);
     } else if (this.rival) this.rival.group.visible = false;
     this.tutorial = st.tutorial && st.day <= 1;
@@ -251,22 +261,22 @@ export class Service {
       this.rects['tray' + i] = rect(nx, passY + 0.1, 0.24, 0.1);
     }
     // stations row
-    put(this.tea, -0.74, -0.1, 0.21 * k, this.teaBase); this.rects.tea = rect(-0.74, -0.06, 0.24, 0.1);
-    if (this.miso.visible) { put(this.miso, 0.74, -0.1, 0.21 * k, this.misoBase); this.rects.miso = rect(0.74, -0.06, 0.24, 0.1); } else delete this.rects.miso;
-    // board between rice and nori
-    const bp = put(this.board, 0, -0.33, 0.56, this.boardBase); this.boardScale = bp.s;
-    this.rects.board = rect(0, -0.3, 0.58, 0.17);
-    put(this.rice, -0.77, -0.36, 0.2 * k, this.riceBase); this.rects.rice = rect(-0.77, -0.3, 0.22, 0.14);
-    put(this.nori, 0.79, -0.38, 0.21 * k, this.noriBase); this.rects.nori = rect(0.79, -0.33, 0.21, 0.12);
+    put(this.tea, -0.72, -0.1, 0.24 * k, this.teaBase); this.rects.tea = rect(-0.72, -0.06, 0.26, 0.11);
+    if (this.miso.visible) { put(this.miso, 0.72, -0.1, 0.22 * k, this.misoBase); this.rects.miso = rect(0.72, -0.06, 0.26, 0.11); } else delete this.rects.miso;
+    // board between rice and nori: sized so the pieces on it read at the same scale as the bins below
+    const bp = put(this.board, 0, -0.3, 0.47, this.boardBase); this.boardScale = bp.s;
+    this.rects.board = rect(0, -0.28, 0.5, 0.15);
+    put(this.rice, -0.74, -0.33, 0.25 * k, this.riceBase); this.rects.rice = rect(-0.74, -0.28, 0.25, 0.14);
+    put(this.nori, 0.74, -0.35, 0.24 * k, this.noriBase); this.rects.nori = rect(0.74, -0.31, 0.25, 0.12);
     // ingredient bins: up to two centred rows of five
     const nb = this.bins.length, perRow = nb > 5 ? Math.ceil(nb / 2) : nb;
     this.bins.forEach((b, i) => {
       const row = Math.floor(i / perRow), col = i % perRow, inRow = row ? nb - perRow : perRow;
-      const gap = inRow > 3 ? 0.39 : 0.46, bw = inRow > 3 ? 0.19 : 0.23;
-      const nx = (col - (inRow - 1) / 2) * gap, ny = nb > 5 ? (row ? -0.87 : -0.64) : -0.74;
+      const bw = inRow > 4 ? 0.17 : inRow > 3 ? 0.2 : 0.25, gap = bw * 2 + 0.07; // bw is a fraction of the screen width, gap is in NDC
+      const nx = (col - (inRow - 1) / 2) * gap, ny = nb > 5 ? (row ? -0.84 : -0.6) : -0.66;
       put(b.obj, nx, ny, bw, b.base);
       b.nx = nx; b.ny = ny;
-      this.rects['bin' + i] = rect(nx, ny + 0.02, bw + 0.01, nb > 5 ? 0.12 : 0.16);
+      this.rects['bin' + i] = rect(nx, ny + 0.02, bw + 0.02, nb > 5 ? 0.12 : 0.17);
     });
     this.rects.trash = null;
     const tr = this.$('.trash'); const tx = rect(0.62, -0.17, 0, 0); tr.style.transform = `translate(${tx.x}px, ${tx.y}px)`;
@@ -623,7 +633,7 @@ export class Service {
     const frac = c.patience / c.maxP;
     const base = c.order.reduce((s, o) => s + RECIPES[o.id].price, 0);
     this.combo++; this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
-    const tip = Math.round(base * (0.08 + 0.42 * frac) * d.tip * upg.tip(st.level('lantern')) * (1 + Math.min(this.combo, 10) * 0.04) * (c.vip ? 1.5 : 1) * (this.buff === 'tips' ? 1.2 : 1));
+    const tip = Math.round(base * (0.08 + 0.42 * frac) * d.tip * st.tier().tip * upg.tip(st.level('lantern')) * (1 + Math.min(this.combo, 10) * 0.04) * (c.vip ? 1.5 : 1) * (this.buff === 'tips' ? 1.2 : 1));
     const total = base + tip;
     st.earn(total); st.d.stats.earned += total; st.d.stats.served++;
     this.stats.served++; this.stats.earned += total; this.stats.tips += tip;
