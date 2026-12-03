@@ -1,29 +1,31 @@
-# ABISAL
+# Wasabi Wagon
 
-Juego para móvil en vertical (PWA, Three.js + Vite): eres una pequeña criatura bioluminiscente que
-**come, crece, muta y desciende** por un océano cada vez más oscuro.
+Un juego acogedor de gestión de un food truck de sushi, en 3D, para el móvil en vertical. La abuela Hana te deja su vieja furgoneta y su libreta de recetas; con Kiri, el panda rojo cocinero, recorres los pueblos de la costa, cocinas a mano y ahorras para abrir el Restaurante Hana.
 
 ## Cómo se juega
-- **Arrastra** en cualquier parte de la pantalla para nadar (joystick flotante).
-- **Toca** para embestir: acelera y muerde fuerte (también sirve para esquivar las ondas de los jefes).
-- Come todo lo que sea **más pequeño que tú**. Lo grande se muerde hasta derrotarlo… o te devora.
-- Al comer ganas **biomasa** (subes de nivel y creces) y **ADN** (mutaciones).
 
-## Progresión
-- **6 zonas**: Arrecife de Luz, Bosque de Kelp, Zona Crepuscular, Medianoche, El Abismo y La Fosa,
-  cada una con su luz, niebla, decorado y fauna propia (23 especies).
-- **Jefes** al fondo de cada zona (Morena Reina, Pez Lanza, Medusa Corona, Reina Rape, Calamar Colosal
-  y Leviatán Primigenio) con ataques: embestidas, cargas, crías, ondas expansivas, tinta y señuelos.
-- **10 mutaciones visibles** en el cuerpo: mandíbulas, aletas, cola, ojos, fotóforos, caparazón,
-  espinas, tentáculos, cuerpo abisal (para bajar más hondo) y regeneración.
-- **Pieles** que se desbloquean comiendo en cada zona, **bestiario** con retratos 3D y **ciclos**
-  (nueva partida + tras vencer al Leviatán).
+- **Base**: el camión aparcado frente a casa. Arrastra para girarlo. Abajo, cinco pestañas:
+  - **Ruta**: elige el consejo del día de un vecino (propinas, paciencia, más clientes, pescado gratis o baile), mira los objetivos y escoge el barrio.
+  - **Camión**: pintura, toldo, techo, ruedas, el vestuario de Kiri y las mejoras (cuchillo, bandeja, altavoz, nevera, farolillo y cartel).
+  - **Mercado**: llena la nevera. Cada día hay un ingrediente a mitad de precio.
+  - **Recetas**: aprende platos nuevos (nigiri, maki, uramaki, temaki, gunkan, té, miso…).
+  - **Diario**: la libreta de la abuela Hana con el progreso de la historia, estadísticas y clientes habituales.
+- **Carretera**: cambia de carril tocando a un lado o deslizando; recoge monedas y cajas de pescado, esquiva conos y coches.
+- **Servicio** (vista de cocinero, primera persona):
+  - Toca los ingredientes que pide el cliente; la guía marca los que faltan.
+  - Toca la tabla para formar nigiri y onigiri, desliza hacia arriba para enrollar y de lado para cortar.
+  - Toca el plato en la barra para servirlo. Si nadie lo pide, tócalo dos veces para tirarlo.
+  - El botón **Bailar** anima a la cola (más paciencia) y atrae clientes; tiene un tiempo de recarga.
+- **Festival de Faroles**: cada cuatro días, de noche junto al mar. Un camión rival compite contigo; si vendes más que él ganas un premio.
 
 ## Desarrollo
+
 ```bash
 npm install
 npm run dev      # servidor local
-npm run build    # genera dist/
-npm run icons    # regenera los iconos (usa Playwright)
+npm run build    # compila a dist/
+npm run icons    # regenera los iconos de public/icons (usa Playwright)
 ```
-La partida se guarda sola en el navegador (localStorage).
+
+Hecho con Three.js y Vite. Es una PWA a pantalla completa: en iOS, «Añadir a pantalla de inicio».
+El progreso se guarda en el navegador (localStorage).

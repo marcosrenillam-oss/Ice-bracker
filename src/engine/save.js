@@ -1,5 +1,5 @@
 // Local saves (localStorage) with a backup copy; settings stored separately.
-const KEY = 'abisal.save.v1', BAK = 'abisal.save.bak', SET = 'abisal.settings';
+const KEY = 'wasabi.save.v1', BAK = 'wasabi.save.bak', SET = 'wasabi.settings';
 export function loadSave() {
   for (const k of [KEY, BAK]) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && s.v === 1) return s; } catch { /* next */ } }
   return null;

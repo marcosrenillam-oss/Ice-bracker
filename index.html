@@ -6,13 +6,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Abisal" />
-    <meta name="theme-color" content="#020812" />
+    <meta name="apple-mobile-web-app-title" content="Wasabi Wagon" />
+    <meta name="theme-color" content="#1E3B34" />
     <meta name="format-detection" content="telephone=no" />
-    <meta name="description" content="ABISAL — come, crece, muta y desciende al abismo." />
+    <meta name="description" content="Wasabi Wagon: tu food truck de sushi. Prepara, enrolla, corta y sirve por toda la ciudad." />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="icons/icon-192.png" />
-    <title>ABISAL</title>
+    <title>Wasabi Wagon</title>
     <script>
       // Size the page to the real screen before anything renders. On iOS home-screen apps with a
       // translucent status bar, iOS reports a height that is too short, which leaves a gap at the bottom.
@@ -36,59 +36,46 @@
     </script>
     <style>
       html, body { margin: 0; padding: 0; position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); overflow: hidden;
-        background: #020812; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
+        background: #1E3B34; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
       #boot { position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); z-index: 90; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; overflow: hidden; color: #e8fbff; font-family: 'Exo 2', 'Avenir Next', -apple-system, system-ui, sans-serif;
-        background: linear-gradient(180deg, #0a5a7a 0%, #06324f 28%, #031a33 60%, #01060f 100%); transition: opacity .8s ease; }
+        align-items: center; justify-content: center; overflow: hidden; color: #FFF9F0; font-family: 'Baloo 2', ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif;
+        background: radial-gradient(120% 70% at 50% 40%, #2E5C50 0%, #1E3B34 60%, #14271F 100%); transition: opacity .7s ease; }
       #boot.out { opacity: 0; pointer-events: none; }
       #boot.hide { display: none; }
-      #boot .rays { position: absolute; top: -10%; left: 0; right: 0; height: 70%; background: repeating-linear-gradient(100deg, rgba(160,240,255,.09) 0 18px, transparent 18px 70px);
-        -webkit-mask-image: linear-gradient(180deg, #000, transparent); mask-image: linear-gradient(180deg, #000, transparent); animation: bRay 8s ease-in-out infinite alternate; }
-      @keyframes bRay { from { transform: skewX(-6deg) translateX(-20px); } to { transform: skewX(6deg) translateX(20px); } }
-      #boot .jelly { position: relative; width: 110px; height: 130px; margin-bottom: 26px; animation: bBob 2.4s ease-in-out infinite; }
-      #boot .bell { position: absolute; left: 10px; top: 0; width: 90px; height: 64px; border-radius: 50% 50% 22% 22%;
-        background: radial-gradient(ellipse at 50% 30%, rgba(255,255,255,.95), rgba(120,240,255,.75) 35%, rgba(60,140,255,.35) 70%, transparent 75%);
-        box-shadow: 0 0 30px rgba(90,230,255,.8), 0 0 70px rgba(150,90,255,.5); animation: bPulse 2.4s ease-in-out infinite; }
-      #boot .tent { position: absolute; top: 52px; width: 3px; height: 70px; border-radius: 3px; background: linear-gradient(180deg, rgba(140,240,255,.9), transparent);
-        transform-origin: top; animation: bSway 2.4s ease-in-out infinite; }
-      @keyframes bBob { 0%,100% { transform: translateY(6px); } 50% { transform: translateY(-8px); } }
-      @keyframes bPulse { 0%,100% { transform: scale(1, .92); } 50% { transform: scale(.92, 1.06); } }
-      @keyframes bSway { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
-      #boot h1 { margin: 0; font-size: 46px; letter-spacing: 10px; font-weight: 800; padding-left: 10px;
-        background: linear-gradient(180deg, #ffffff 0%, #a8f4ff 50%, #3fb6ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-        filter: drop-shadow(0 0 16px rgba(80,220,255,.6)); }
-      #boot .sub { margin-top: 8px; font-size: 11px; letter-spacing: 4px; color: #7fd3ea; font-weight: 600; }
-      #boot .bar { width: 220px; height: 4px; margin-top: 34px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
-      #boot .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3fb6ff, #7dffe1); box-shadow: 0 0 12px #3fffe0; transition: width .3s ease; }
-      #boot .st { margin-top: 12px; font-size: 11px; letter-spacing: 3px; color: #6bb4cc; font-weight: 600; }
-      #boot .bub { position: absolute; bottom: -20px; border-radius: 50%; border: 1px solid rgba(190,245,255,.55); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.5), transparent 60%);
-        animation: bRise linear infinite; }
-      @keyframes bRise { to { transform: translateY(calc(-1 * var(--app-h, 900px) - 60px)) translateX(20px); } }
-      #rotate { display: none; position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); z-index: 100; background: #020812; color: #e8fbff;
-        align-items: center; justify-content: center; font-family: -apple-system, system-ui, sans-serif; font-size: 18px; text-align: center; padding: 20px; box-sizing: border-box; }
+      #boot .noren { position: absolute; top: 0; left: 0; right: 0; height: 21%; display: flex; gap: 6px; padding: 0 6px; box-sizing: border-box; }
+      #boot .noren i { flex: 1; background: #E8455B; border-radius: 0 0 14px 14px; box-shadow: inset 0 -10px 0 rgba(0,0,0,.12);
+        transform-origin: top; animation: bSway 3.2s ease-in-out infinite; }
+      #boot .noren i:nth-child(2) { animation-delay: -.6s; } #boot .noren i:nth-child(3) { animation-delay: -1.1s; } #boot .noren i:nth-child(4) { animation-delay: -1.7s; }
+      @keyframes bSway { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+      #boot .nigiri { position: relative; width: 120px; height: 96px; margin-bottom: 18px; animation: bHop 1.1s cubic-bezier(.3,0,.4,1) infinite; }
+      #boot .rice { position: absolute; left: 12px; bottom: 0; width: 96px; height: 50px; border-radius: 26px; background: #FFF9F0;
+        box-shadow: inset 0 -8px 0 #E9DFCF, 0 10px 0 -2px rgba(0,0,0,.18); }
+      #boot .fish { position: absolute; left: 0; top: 16px; width: 120px; height: 40px; border-radius: 22px 22px 18px 18px;
+        background: repeating-linear-gradient(115deg, #FF8E5E 0 12px, #FFC2A1 12px 16px); box-shadow: inset 0 -6px 0 rgba(160,50,20,.22); }
+      @keyframes bHop { 0%,100% { transform: translateY(0) scale(1.06,.94); } 45% { transform: translateY(-22px) scale(.96,1.05); } }
+      #boot h1 { margin: 0; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.5px; color: #A6D13A; text-shadow: 0 4px 0 #0F201A; }
+      #boot .sub { margin-top: 6px; font-size: 15px; font-weight: 600; color: #CFE6DC; }
+      #boot .bar { width: 200px; height: 12px; margin-top: 30px; border-radius: 8px; background: #14271F; overflow: hidden; box-shadow: inset 0 2px 0 rgba(0,0,0,.3); }
+      #boot .bar i { display: block; height: 100%; width: 0; border-radius: 8px; background: #A6D13A; transition: width .3s ease; }
+      #boot .st { margin-top: 10px; font-size: 14px; font-weight: 600; color: #9DBFB2; }
+      #rotate { display: none; position: fixed; left: 0; top: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); z-index: 100; background: #1E3B34; color: #FFF9F0;
+        align-items: center; justify-content: center; font-family: system-ui, sans-serif; font-size: 18px; text-align: center; padding: 20px; box-sizing: border-box; }
       @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) { #rotate { display: flex; } }
+      @media (prefers-reduced-motion: reduce) { #boot .nigiri, #boot .noren i { animation: none; } }
     </style>
   </head>
   <body>
     <div id="boot">
-      <div class="rays"></div>
-      <div class="jelly"><div class="bell"></div></div>
-      <h1>ABISAL</h1>
-      <div class="sub">COME · CRECE · MUTA · DESCIENDE</div>
+      <div class="noren"><i></i><i></i><i></i><i></i></div>
+      <div class="nigiri"><div class="rice"></div><div class="fish"></div></div>
+      <h1>Wasabi Wagon</h1>
+      <div class="sub">Sushi sobre ruedas, hecho a mano</div>
       <div class="bar"><i></i></div>
-      <div class="st">CARGANDO</div>
+      <div class="st">Encendiendo la arrocera…</div>
     </div>
-    <script>
-      (function () {
-        var b = document.getElementById('boot'), j = b.querySelector('.jelly');
-        for (var k = 0; k < 7; k++) { var t = document.createElement('i'); t.className = 'tent'; t.style.left = (22 + k * 11) + 'px'; t.style.animationDelay = (-k * 0.25) + 's'; t.style.height = (50 + (k % 3) * 18) + 'px'; j.appendChild(t); }
-        for (var i = 0; i < 26; i++) { var s = document.createElement('i'); s.className = 'bub'; var z = 4 + Math.random() * 12;
-          s.style.width = s.style.height = z + 'px'; s.style.left = Math.random() * 100 + '%'; s.style.animationDuration = (5 + Math.random() * 7) + 's'; s.style.animationDelay = (-Math.random() * 10) + 's'; b.appendChild(s); }
-      })();
-    </script>
     <canvas id="game"></canvas>
     <div id="ui"></div>
-    <div id="rotate">Gira el teléfono a vertical ↻</div>
+    <div id="rotate">Gira el teléfono a vertical</div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

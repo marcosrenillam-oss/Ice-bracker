@@ -1,410 +1,341 @@
-// DOM interface over the 3D scene: menu, HUD, evolution sheet (mutations, skins, bestiary), pause,
-// settings, death/victory screens, banners, toasts, floating numbers, joystick and threat arrows.
-import * as THREE from 'three';
-import { ZONES, SPECIES, MUTATIONS, MUTATION_ORDER, SKINS, levelNeed } from '../game/data.js';
-import { buildShape, creatureMaterial } from '../game/models.js';
+// HTML interface: the hub with noren-curtain tabs, the drive HUD, the end-of-day summary, pause and toasts.
 import './style.css';
+import { RECIPES, INGREDIENTS, DISTRICTS, UPGRADES, COSMETICS, COSMETIC_TABS, VIPS, VIP_GIFTS, districtById, WARDROBE, BUFFS, STORY, isFestivalDay } from '../game/data.js';
 
-const ICONS = {
-  jaws: '<path d="M3 8h18l-2 3-2-2-2 3-2-3-2 3-2-3-2 2zM3 16h18l-2-3-2 2-2-3-2 3-2-3-2 3-2-2z"/>',
-  fins: '<path d="M4 18C6 10 12 4 20 3c-3 4-4 9-3 15z"/>',
-  tail: '<path d="M2 12l7-2 11-7-4 9 4 9-11-7z"/>',
-  eyes: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill-opacity=".35"/><circle cx="12" cy="12" r="4"/>',
-  glow: '<path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/>',
-  shell: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/>',
-  spikes: '<path d="M2 20l3-10 2 10 3-14 2 14 3-16 2 16 3-12 2 12z"/>',
-  tentacles: '<path d="M6 3c0 6 4 6 2 11s2 7 2 7M12 3c0 6-3 7-1 12s-1 6-1 6M18 3c0 6 3 6 1 11s1 7 1 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-  pressure: '<path d="M12 3v10m-5-4l5 5 5-5M5 17h14M7 21h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
-  regen: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 018-3 4.5 4.5 0 018 3c0 6-8 11-8 11z"/>',
-  dna: '<path d="M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10s10 4 10 10M8 6h8M8 18h8M9.5 12h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
-  evo: '<path d="M12 2c3 3 3 6 0 9s-3 6 0 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="6.5" r="2"/><circle cx="12" cy="15.5" r="2"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
+const ICON = {
+  route: '<path d="M6 19a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zm12-9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zM6 14V9a4 4 0 0 1 4-4h2m6 5v5a4 4 0 0 1-4 4h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  truck: '<path d="M3 7a2 2 0 0 1 2-2h9v10H3zM14 9h4l3 3v3h-7z" fill="currentColor"/><circle cx="7" cy="17" r="2.2" fill="currentColor"/><circle cx="17" cy="17" r="2.2" fill="currentColor"/>',
+  market: '<path d="M4 9h16l-1.5 10a2 2 0 0 1-2 1.7h-9a2 2 0 0 1-2-1.7zM8 9l2-5m6 5-2-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>',
+  book: '<path d="M5 4h9a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M9 9h5m-5 3.5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  diary: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/>',
+  gear: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9M4 12h5m4 0h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="11" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+  knife: '<path d="M3 17 17 3c2 2 2 5 0 7L9 18z" fill="currentColor"/><path d="M9 18l-3 3" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  tray: '<rect x="3" y="12" width="18" height="4" rx="1.5" fill="currentColor"/><path d="M6 12a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+  radio: '<rect x="3" y="8" width="18" height="12" rx="3" fill="currentColor"/><circle cx="9" cy="14" r="3" fill="#FFF9F0"/><path d="M15 12h3m-3 3h3M7 8l9-5" stroke="#FFF9F0" stroke-width="1.8" stroke-linecap="round"/>',
+  fridge: '<rect x="6" y="2.5" width="12" height="19" rx="3" fill="currentColor"/><path d="M6 10h12M9 6v2m0 5v3" stroke="#FFF9F0" stroke-width="1.8" stroke-linecap="round"/>',
+  lantern: '<ellipse cx="12" cy="13" rx="6" ry="7" fill="currentColor"/><path d="M9 5.5h6m-6 15h6M12 2v3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  sign: '<rect x="3" y="5" width="18" height="10" rx="2.5" fill="currentColor"/><path d="M8 15v5m8-5v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  lock: '<rect x="5" y="10" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/>',
+  horn: '<path d="M4 10v4h3l6 4V6L7 10z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
-const icon = (k, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="currentColor">${ICONS[k]}</svg>`;
-const fmt = (n) => (n >= 10000 ? (n / 1000).toFixed(1) + 'k' : String(Math.floor(n)));
-const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+const svg = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+const coin = '<i class="coin"></i>';
+const THEME_ART = {
+  sakura: 'linear-gradient(180deg,#BFE4F5 0 45%,#FFC9D7 45% 62%,#8CC461 62%)',
+  harbor: 'linear-gradient(180deg,#BFE4F5 0 40%,#3F8FC0 40% 70%,#B98A5E 70%)',
+  campus: 'linear-gradient(180deg,#BFE4F5 0 35%,#C96F53 35% 66%,#7CB342 66%)',
+  beach: 'linear-gradient(180deg,#FFD39A 0 38%,#38B6D6 38% 62%,#F3DDB0 62%)',
+  neon: 'linear-gradient(180deg,#151A42 0 40%,#C77DFF 40% 44%,#33306A 44% 70%,#3A3550 70%)',
+  festival: 'radial-gradient(circle at 70% 22%,#FFD36B 0 6%,transparent 7%),radial-gradient(circle at 30% 30%,#FF7A8A 0 4%,transparent 5%),linear-gradient(180deg,#1C2350 0 46%,#E8455B 46% 52%,#2A2F5A 52% 70%,#8A5A3A 70%)',
+};
 
 export class UI {
   constructor(root, game) {
-    this.root = root; this.g = game;
-    this.cache = {};
-    this.tab = 'mut';
-    root.innerHTML = this.template();
-    this.$ = (s) => root.querySelector(s);
-    this.bind();
-    this.bindGame();
-    this.renderMenu();
-  }
-
-  template() {
-    return `
-    <div id="vignette"></div><div id="inkfx"></div><div id="flashfx"></div>
-    <div id="arrows"></div><div id="floats"></div>
-    <div id="stick"><i></i></div>
-    <div id="hud" class="hidden">
-      <div class="top">
-        <div class="lvl"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" class="trk"/><circle cx="24" cy="24" r="21" class="arc" id="lvlArc"/></svg><b id="lvlN">1</b></div>
-        <div class="bars">
-          <div class="hp"><i id="hpBar"></i><span id="hpTxt"></span></div>
-          <div class="bio"><i id="bioBar"></i></div>
-        </div>
-        <div class="dna" id="dnaPill">${icon('dna')}<b id="dnaN">0</b></div>
-        <button class="rbtn" id="btnPause">${icon('pause')}</button>
+    this.root = root; this.game = game; this.state = game.state;
+    game.ui = this;
+    this.tab = 'route'; this.subTab = 'paint'; this.selDistrict = this.state.d.district;
+    root.insertAdjacentHTML('beforeend', `
+      <div class="hub hidden">
+        <header class="topbar">
+          <div class="pill day"><span>Día</span><b></b></div>
+          <div class="pill money">${coin}<b></b></div>
+          <div class="pill rep">${svg('star')}<b></b></div>
+          <button class="pill icon gear" aria-label="Ajustes">${svg('gear')}</button>
+        </header>
+        <div class="dragtip">Desliza para girar el camión</div>
+        <section class="sheet"><div class="sheet-body"></div></section>
+        <nav class="noren" role="tablist">
+          ${[['route', 'Ruta'], ['truck', 'Camión'], ['market', 'Mercado'], ['book', 'Recetas'], ['diary', 'Diario']].map(([k, n]) => `<button role="tab" data-tab="${k}">${svg(k === 'route' ? 'route' : k === 'book' ? 'book' : k)}<span>${n}</span></button>`).join('')}
+        </nav>
       </div>
-      <div class="depth"><b id="depthN">0 m</b><span id="zoneN"></span></div>
-      <div id="bossbar" class="hidden"><div class="nm" id="bossName"></div><div class="bb"><i id="bossHp"></i></div><div class="atk" id="bossAtk"></div></div>
-      <div id="toasts"></div>
-      <button id="btnEvo">${icon('evo')}<span>EVOLUCIONAR</span><em id="evoBadge"></em></button>
-      <div id="dashRing"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="trk"/><circle cx="20" cy="20" r="17" class="arc" id="dashArc"/></svg><span>TOCA<br>EMBESTIR</span></div>
-      <div id="hint" class="hidden"></div>
-    </div>
-    <div id="banner" class="hidden"><small id="banSm"></small><h2 id="banH"></h2><p id="banP"></p></div>
-
-    <div id="menu" class="screen">
-      <div class="logo"><h1>ABISAL</h1><p>COME · CRECE · MUTA · DESCIENDE</p></div>
-      <div class="mstats" id="mStats"></div>
-      <div class="mbtns">
-        <button class="big" id="btnPlay">SUMERGIRSE</button>
-        <div class="row"><button id="btnMEvo">${icon('evo')} Evolución</button><button id="btnMSet">Ajustes</button></div>
+      <div class="drivehud hidden">
+        <div class="route"><div class="track"><i></i><b class="van">${svg('truck')}</b></div><span class="dest"></span></div>
+        <div class="pill money">${coin}<b>0</b></div>
+        <div class="dtoast"></div>
+        <div class="dctrl"><button class="horn" aria-label="Tocar el claxon">${svg('horn')}</button><button class="skip">Saltar viaje</button></div>
+        <div class="steerhint">Toca a un lado o desliza para cambiar de carril</div>
       </div>
-      <div class="ver">v${__APP_VERSION__}</div>
-    </div>
+      <div class="modal hidden"></div>
+      <div class="toasts"></div>
+      <div class="fader"></div>`);
+    this.$ = (q) => root.querySelector(q);
+    this.hub = this.$('.hub');
+    this.hub.querySelectorAll('.noren button').forEach((b) => b.addEventListener('click', () => { this.click(); this.setTab(b.dataset.tab); }));
+    this.$('.gear').addEventListener('click', () => { this.click(); this.settings(); });
+    this.$('.horn').addEventListener('click', () => this.game.drive.honk());
+    this.$('.skip').addEventListener('click', () => { this.click(); this.game.skipDrive(); });
+    this.$('.sheet-body').addEventListener('click', (e) => this.onSheetClick(e));
+    this.state.on(() => this.refreshTop());
+    this.showHub();
+    if (this.state.d.tutorial && this.state.d.day === 1) setTimeout(() => this.intro(), 400);
+  }
+  click() { this.game.audio.unlock(); this.game.audio.play('tap'); }
 
-    <div id="sheet" class="hidden">
-      <div class="sh-head">
-        <div class="tabs"><button data-tab="mut" class="on">Mutaciones</button><button data-tab="skin">Pieles</button><button data-tab="best">Bestiario</button></div>
-        <div class="dna sm">${icon('dna')}<b id="shDna">0</b></div>
-        <button class="rbtn" id="btnClose">${icon('close')}</button>
-      </div>
-      <div class="sh-stats" id="shStats"></div>
-      <div class="sh-body" id="shBody"></div>
-    </div>
+  setMode(m) {
+    this.hub.classList.toggle('hidden', m !== 'garage');
+    this.$('.drivehud').classList.toggle('hidden', m !== 'drive');
+    if (m === 'drive') { this.$('.dest').textContent = districtById(this.state.d.district).name; this.$('.skip').classList.toggle('hidden', this.state.d.day <= 1); this.$('.steerhint').classList.remove('gone'); setTimeout(() => this.$('.steerhint').classList.add('gone'), 3500); }
+  }
+  showHub() { this.setMode('garage'); this.refreshTop(); this.renderSheet(); }
 
-    <div id="modal" class="hidden"><div class="card" id="modalCard"></div></div>
-    `;
+  refreshTop() {
+    const d = this.state.d;
+    this.$('.topbar .day b').textContent = d.day;
+    this.$('.topbar .money b').textContent = Math.floor(d.money);
+    this.$('.topbar .rep b').textContent = d.rep;
   }
 
-  bind() {
-    const $ = this.$, g = this.g;
-    const click = (sel, fn) => $(sel).addEventListener('click', (e) => { e.stopPropagation(); g.audio.unlock(); g.audio.play('ui'); fn(e); });
-    click('#btnPlay', () => { g.play(); });
-    click('#btnMEvo', () => { g.play(); g.openPanel(); });
-    click('#btnMSet', () => this.showSettings('menu'));
-    click('#btnPause', () => { g.pause(); });
-    click('#btnEvo', () => g.openPanel());
-    click('#btnClose', () => g.closePanel());
-    this.root.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); g.audio.play('ui'); this.tab = b.dataset.tab; this.renderSheet(); }));
-    this.$('#shBody').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-mut],button[data-skin]');
-      if (!b) return;
-      e.stopPropagation();
-      if (b.dataset.mut) { if (g.buyMutation(b.dataset.mut)) this.pop(b.closest('.mcard')); }
-      if (b.dataset.skin) g.setSkin(b.dataset.skin);
-      this.renderSheet();
-    });
-    for (const id of ['#hud', '#sheet', '#menu', '#modal']) $(id).addEventListener('touchstart', (e) => { if (e.target.closest('button,input,.sh-body,.card')) return; }, { passive: true });
+  setTab(t) {
+    if (this.tab === 'truck' && t !== 'truck') { this.game.truck.apply(this.state.d.equip); this.game.garage.dressChef(); } // drop previews
+    this.tab = t; this.renderSheet();
   }
 
-  bindGame() {
-    const g = this.g, $ = this.$;
-    g.on('mode', (m) => this.onMode(m));
-    g.on('tick', () => this.tick());
-    g.on('toast', (t) => this.toast(t.text, t.kind));
-    g.on('stick', (s) => {
-      const el = $('#stick');
-      if (!s || !s.moved) { el.classList.remove('on'); return; }
-      el.classList.add('on');
-      el.style.transform = `translate(${s.ox}px, ${s.oy}px)`;
-      const dx = s.x - s.ox, dy = s.y - s.oy, l = Math.hypot(dx, dy), R = 46, k = l > R ? R / l : 1;
-      el.firstElementChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-      this.hideHint();
-    });
-    g.on('zone', ({ zone, index, first }) => {
-      this.banner(first ? 'NUEVA ZONA · ' + Math.round(-zone.top * 10) + ' m' : Math.round(-zone.top * 10) + ' m', zone.name, first ? zone.desc : '', 3.6, 'zone' + index);
-      if (first && index > 0) this.toast(`+${3 + index * 3} ADN por descubrir ${zone.name}`, 'dna');
-    });
-    g.on('level', ({ level, bonus }) => { this.banner('¡HAS CRECIDO!', 'NIVEL ' + level, `+${bonus} ADN · más grande, más fuerte`, 2.2, 'lvl'); this.flashFx('grow'); });
-    g.on('eat', ({ at, v }) => { if (v >= levelNeed(g.state.level) * 0.04) this.float(at, '+' + Math.round(v), 'eat'); });
-    g.on('dmg', ({ at, v, crit }) => this.float(at, String(v), crit ? 'crit' : 'dmg'));
-    g.on('dna', ({ v, at }) => { this.float(at, '+' + v, 'dnaf'); const p = $('#dnaPill'); p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); });
-    g.on('hurt', () => this.flashFx('hurt'));
-    g.on('dash', (cd) => { this.dashCd = cd; this.dashT = cd; });
-    g.on('boss', (b) => {
-      $('#bossbar').classList.toggle('hidden', !b);
-      if (b) { $('#bossName').textContent = b.name; this.banner('⚠ JEFE DE ZONA', b.name, 'Embiste (toca) para morder fuerte', 2.6, 'boss'); }
-    });
-    g.on('bossHp', (k) => { $('#bossHp').style.width = (k * 100).toFixed(1) + '%'; });
-    g.on('bossAttack', (txt) => { const a = $('#bossAtk'); a.textContent = txt; a.classList.remove('show'); void a.offsetWidth; a.classList.add('show'); });
-    g.on('bossDown', ({ name, dna, last }) => {
-      this.banner('JEFE DERROTADO', name, `+${dna} ADN · el camino hacia abajo está abierto`, 3.5, 'bossdown');
-      if (last) setTimeout(() => this.showVictory(), 3500);
-    });
-    g.on('death', (d) => this.showDeath(d));
-    g.on('autopause', () => g.pause());
-    g.on('mutated', () => { if (g.mode === 'panel') this.renderSheet(); });
-    g.on('cycle', (c) => this.banner('CICLO ' + (c + 1), 'Renaces en el arrecife', 'Las presas te nutren más · los jefes son más fieros', 4, 'cycle'));
-  }
-
-  // ------------------------------------------------------------------ modes
-  onMode(m) {
-    const $ = this.$;
-    $('#menu').classList.toggle('hidden', m !== 'menu');
-    $('#hud').classList.toggle('hidden', m === 'menu');
-    $('#hud').classList.toggle('dim', m === 'panel' || m === 'paused' || m === 'dead');
-    $('#sheet').classList.toggle('hidden', m !== 'panel');
-    if (m === 'panel') { this.renderSheet(); this.$('#banner').className = 'hidden'; }
-    if (m === 'paused') this.showPause();
-    if (m === 'play' || m === 'menu') this.closeModal();
-    if (m === 'menu') this.renderMenu();
-    if (m === 'play' && this.g.state.tutorial < 2) this.showHint();
-  }
-
-  renderMenu() {
-    const st = this.g.state;
-    const fresh = st.stats.time < 5;
-    this.$('#btnPlay').textContent = fresh ? 'SUMERGIRSE' : 'CONTINUAR';
-    this.$('#mStats').innerHTML = fresh ? '' : `<div><b>${st.level}</b><span>nivel</span></div><div><b>${fmt(st.maxDepth)} m</b><span>récord</span></div><div><b>${Object.keys(st.eaten).length}/${Object.keys(SPECIES).length}</b><span>especies</span></div>${st.cycle ? `<div><b>${st.cycle + 1}</b><span>ciclo</span></div>` : ''}`;
-  }
-
-  showHint() {
-    const h = this.$('#hint');
-    h.innerHTML = '<div class="hand"></div><b>Arrastra en cualquier sitio para nadar</b><span>Toca para embestir y morder · come lo que sea más pequeño que tú</span>';
-    h.classList.remove('hidden');
-    clearTimeout(this.hintTO);
-    this.hintTO = setTimeout(() => this.hideHint(), 9000);
-  }
-  hideHint() {
-    const h = this.$('#hint');
-    if (h.classList.contains('hidden')) return;
-    h.classList.add('hidden');
-    this.g.state.tutorial++;
-  }
-
-  // ------------------------------------------------------------------ HUD tick
-  tick() {
-    const g = this.g, st = g.state, P = g.player, $ = this.$, c = this.cache;
-    const set = (key, val, fn) => { if (c[key] !== val) { c[key] = val; fn(val); } };
-    set('lvl', st.level, (v) => { $('#lvlN').textContent = v; });
-    const need = levelNeed(st.level), bk = Math.min(1, st.bio / need);
-    set('bio', Math.round(bk * 200), () => { $('#bioBar').style.width = bk * 100 + '%'; $('#lvlArc').style.strokeDashoffset = String(132 * (1 - bk)); });
-    const hk = Math.max(0, P.hp / P.maxHp);
-    set('hp', Math.round(hk * 200) + '/' + P.maxHp, () => { $('#hpBar').style.width = hk * 100 + '%'; $('#hpTxt').textContent = Math.ceil(Math.max(0, P.hp)) + ' / ' + P.maxHp; });
-    set('low', hk < 0.3 && g.mode === 'play', (v) => $('#vignette').classList.toggle('low', v));
-    set('dna', st.dna, (v) => { $('#dnaN').textContent = fmt(v); });
-    const depth = Math.max(0, Math.round(-P.pos.y * 10));
-    set('depth', depth, (v) => { $('#depthN').textContent = v + ' m'; });
-    set('zone', g.zone, (v) => { $('#zoneN').textContent = ZONES[v].name; });
-    const can = MUTATION_ORDER.some((k) => { const cst = g.mutCost(k); return cst != null && cst <= st.dna; });
-    set('can', can, (v) => { $('#btnEvo').classList.toggle('ready', v); $('#evoBadge').textContent = v ? '!' : ''; });
-    set('ink', g.inkT > 0, (v) => $('#inkfx').classList.toggle('on', v));
-    // dash cooldown ring
-    const dk = P.dashCd > 0 && this.dashCd ? 1 - P.dashCd / this.dashCd : 1;
-    set('dash', Math.round(dk * 40), () => { $('#dashArc').style.strokeDashoffset = String(107 * (1 - dk)); $('#dashRing').classList.toggle('ready', dk >= 1); });
-    this.arrows();
-    this.moveFloats();
-    if (g.mode === 'panel') set('shdna', st.dna, () => { if (this.tab === 'mut') this.renderSheet(); else $('#shDna').textContent = fmt(st.dna); });
-  }
-
-  arrows() {
-    const el = this.$('#arrows'), T = this.g.threats;
-    while (el.children.length < T.length) el.appendChild(document.createElement('i'));
-    const w = this.g.w, h = this.g.h, cx = w / 2, cy = h / 2;
-    [...el.children].forEach((a, i) => {
-      const t = T[i];
-      if (!t) { a.style.display = 'none'; return; }
-      a.style.display = 'block';
-      const dx = Math.cos(t.a), dy = -Math.sin(t.a);
-      const k = Math.min((cx - 30) / Math.abs(dx || 1e-6), (cy - 90) / Math.abs(dy || 1e-6));
-      a.className = t.boss ? 'boss' : '';
-      a.style.transform = `translate(${cx + dx * k}px, ${cy + dy * k}px) rotate(${Math.atan2(dy, dx)}rad) scale(${0.7 + t.near * 0.6})`;
-    });
-  }
-
-  // ------------------------------------------------------------------ floating text
-  float(at, text, kind) {
-    const el = this.$('#floats');
-    if (el.children.length > 14) el.firstElementChild.remove();
-    const d = document.createElement('b');
-    d.className = kind; d.textContent = text;
-    d._at = at; d._t = performance.now();
-    el.appendChild(d);
-    setTimeout(() => d.remove(), 900);
-  }
-  moveFloats() {
-    const now = performance.now();
-    for (const d of this.$('#floats').children) {
-      const p = this.g.project(d._at), k = (now - d._t) / 900;
-      d.style.transform = `translate(${p.x}px, ${p.y - k * 50}px) translate(-50%, -50%) scale(${1 + (k < 0.15 ? (0.15 - k) * 4 : 0)})`;
-      d.style.opacity = String(1 - k * k);
-    }
-  }
-
-  toast(text, kind = 'info') {
-    const el = this.$('#toasts');
-    if (el.children.length > 1) el.firstElementChild.remove();
-    const d = document.createElement('div');
-    d.className = 'toast ' + kind; d.textContent = text;
-    el.appendChild(d);
-    setTimeout(() => d.classList.add('out'), 2600);
-    setTimeout(() => d.remove(), 3100);
-  }
-
-  banner(sm, h, p, dur = 2.5, key = '') {
-    const el = this.$('#banner');
-    this.$('#banSm').textContent = sm; this.$('#banH').textContent = h; this.$('#banP').textContent = p;
-    el.className = 'show b-' + (key.startsWith('zone') ? 'zone' : key);
-    clearTimeout(this.banTO);
-    this.banTO = setTimeout(() => { el.className = 'hidden'; }, dur * 1000);
-  }
-
-  flashFx(kind) { const f = this.$('#flashfx'); f.className = ''; void f.offsetWidth; f.className = kind; }
-  pop(el) { if (!el) return; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
-
-  // ------------------------------------------------------------------ evolution sheet
+  // ---------------- sheet content ----------------
   renderSheet() {
-    const g = this.g, st = g.state, P = g.player, $ = this.$;
-    this.root.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
-    $('#shDna').textContent = fmt(st.dna);
-    $('#shStats').innerHTML = `<span>Nivel <b>${st.level}</b></span><span>Longitud <b>${(P.size * 4.2).toFixed(1)} m</b></span><span>Mordisco <b>${Math.round(g.biteDmg)}</b></span><span>Velocidad <b>${g.maxSpeed.toFixed(1)}</b></span>`;
-    const body = $('#shBody');
-    if (this.tab === 'mut') {
-      body.innerHTML = MUTATION_ORDER.map((k) => {
-        const M = MUTATIONS[k], lv = st.mut[k], cost = g.mutCost(k), can = cost != null && st.dna >= cost;
-        let extra = '';
-        if (k === 'pressure') { const nz = ZONES.find((Z) => Z.pressure === lv + 1); extra = nz ? `<em>Desbloquea: ${nz.name}</em>` : '<em>Resistes toda la presión del océano</em>'; }
-        return `<div class="mcard ${can ? 'can' : ''} ${cost == null ? 'max' : ''}" data-k="${k}">
-          <div class="mi">${icon(M.icon)}</div>
-          <div class="mt"><b>${M.name}</b><p>${M.desc}</p>${extra}<div class="pips">${Array.from({ length: M.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>
-          ${cost == null ? '<div class="mx">MÁX</div>' : `<button data-mut="${k}" ${can ? '' : 'disabled'}>${icon('dna')}<b>${cost}</b></button>`}
-        </div>`;
+    this.hub.querySelectorAll('.noren button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === this.tab); b.setAttribute('aria-selected', b.dataset.tab === this.tab); });
+    const body = this.$('.sheet-body');
+    const html = { route: () => this.routeHtml(), truck: () => this.truckHtml(), market: () => this.marketHtml(), book: () => this.bookHtml(), diary: () => this.diaryHtml() }[this.tab]();
+    body.innerHTML = html;
+    body.scrollTop = this.keepScroll ? body.scrollTop : 0; this.keepScroll = false;
+  }
+  rerender() { const b = this.$('.sheet-body'), s = b.scrollTop; this.renderSheet(); b.scrollTop = s; }
+
+  routeHtml() {
+    const st = this.state, d = st.d;
+    if (!st.unlocked(districtById(this.selDistrict))) this.selDistrict = 'parque';
+    const sel = districtById(this.selDistrict);
+    const goals = (d.goals || []).map((g) => `<li>${svg('star', 'gs')}<span>${st.goalText(g)}</span><em>${coin}${g.reward}</em></li>`).join('');
+    const cards = DISTRICTS.map((x) => {
+      const open = st.unlocked(x), on = x.id === sel.id;
+      return `<button class="dcard ${on ? 'on' : ''} ${open ? '' : 'locked'}" data-district="${x.id}" ${open ? '' : 'aria-disabled="true"'}>
+        <div class="art" style="background:${THEME_ART[x.theme]}"></div>
+        <div class="dinfo"><b>${x.name}</b>
+          ${open ? `<span class="chips"><em>Propinas ×${x.tip.toFixed(2).replace(/\.?0+$/, '')}</em><em>${x.fuel ? `Gasolina ${x.fuel}` : 'Sin gasolina'}</em></span>`
+    : `<span class="meta">${svg('lock')} ${x.festival && d.rep >= x.rep ? `Solo en días de festival (día ${nextFest(d.day)})` : `Se abre con ${x.rep} de reputación`}</span>`}
+        </div></button>`;
+    }).join('');
+    const vip = VIPS.find((v) => v.district === sel.id);
+    const buff = st.buff(), pair = this.buffPair();
+    const tip = buff ? (() => { const b = BUFFS.find((x) => x.id === buff); return `<div class="tipcard on"><span class="badgeic">${svg('star')}</span><div class="rinfo"><b>${b.name}</b><span>${b.desc} · consejo de ${b.who}</span></div></div>`; })()
+      : `<div class="tips">${pair.map((b) => `<button class="tipcard" data-buff="${b.id}"><b>${b.name}</b><span>${b.desc}</span><small>${b.who}</small></button>`).join('')}</div>`;
+    const fest = isFestivalDay(d.day) ? `<p class="festline">${svg('lantern')}<span>Hoy hay <b>Festival de Faroles</b>${d.rep >= 15 ? ': gánale al camión rojo y te llevas un premio.' : ` (necesitas 15 de reputación).`}</span></p>`
+      : `<p class="note">Próximo festival: día ${nextFest(d.day)}.</p>`;
+    return `
+      <h2>Consejo del día</h2>${tip}
+      <h2>Objetivos de hoy</h2><ul class="goals">${goals}</ul>${fest}
+      <h2>¿Dónde vendemos hoy?</h2>
+      <div class="dlist">${cards}</div>
+      <div class="dsel">
+        <p>${sel.blurb}</p>
+        <div class="favs">${sel.fav.map((r) => `<img src="${this.game.icons[r]}" alt="${RECIPES[r].name}" class="${st.knows(r) ? '' : 'dim'}" title="${RECIPES[r].name}">`).join('')}</div>
+        ${vip ? `<p class="vipline">${svg('heart')} Por aquí suele pasar <b>${vip.name}</b>.</p>` : ''}
+      </div>
+      <button class="cta go" data-go="${sel.id}">Conducir a ${sel.name}${sel.fuel ? ` <small>${coin}${sel.fuel}</small>` : ''}</button>`;
+  }
+
+  buffPair() {
+    const d = this.state.d;
+    if (this.pairDay !== d.day) { this.pairDay = d.day; this.pair = [...BUFFS].sort(() => Math.random() - 0.5).slice(0, 2); }
+    return this.pair;
+  }
+
+  truckHtml() {
+    const st = this.state, sub = this.subTab;
+    const seg = `<div class="seg">${COSMETIC_TABS.map((t) => `<button data-sub="${t.id}" class="${sub === t.id ? 'on' : ''}">${t.name}</button>`).join('')}<button data-sub="kiri" class="${sub === 'kiri' ? 'on' : ''}">Kiri</button><button data-sub="upg" class="${sub === 'upg' ? 'on' : ''}">Mejoras</button></div>`;
+    if (sub === 'kiri') {
+      const part = (cat) => WARDROBE[cat].map((it) => {
+        const own = st.ownsWear(cat, it.id), eq = st.d.wear[cat] === it.id, prev = this.preview?.cat === 'w_' + cat && this.preview.id === it.id;
+        const sw = cat === 'apron' ? `<i class="sw" style="background:${it.color}"></i>` : `<i class="sw hat hat-${it.id}"></i>`;
+        return `<button class="cos ${eq ? 'eq' : ''} ${prev ? 'prev' : ''}" data-wear="${cat}:${it.id}">${sw}<b>${it.name}</b><span>${eq ? 'Puesto' : own ? 'Tuyo' : `${coin}${it.cost}`}</span></button>`;
       }).join('');
-    } else if (this.tab === 'skin') {
-      body.innerHTML = '<div class="skins">' + SKINS.map((s) => {
-        const have = st.skins.includes(s.id), on = st.skin === s.id;
-        const need = s.need ? `Come ${s.need.eaten} criaturas en ${ZONES.find((Z) => Z.id === s.need.zone).name} (${Math.min(s.need.eaten, st.zoneEaten[s.need.zone] || 0)}/${s.need.eaten})` : '';
-        return `<div class="skin ${have ? '' : 'lock'} ${on ? 'on' : ''}">
-          <div class="sw" style="--a:${hex(s.body)};--b:${hex(s.belly)};--c:${hex(s.glow)}"><i></i></div>
-          <b>${s.name}</b>${have ? `<button data-skin="${s.id}" ${on ? 'disabled' : ''}>${on ? 'EN USO' : 'USAR'}</button>` : `<small>${need}</small>`}
-        </div>`;
-      }).join('') + '</div>';
-    } else {
-      const ids = Object.keys(SPECIES);
-      const known = ids.filter((id) => st.eaten[id]).length;
-      body.innerHTML = `<div class="bhead">${known} / ${ids.length} especies descubiertas · ${fmt(st.stats.eaten)} devoradas · récord ${fmt(st.maxDepth)} m</div><div class="best">` + ids.map((id) => {
-        const S = SPECIES[id], n = st.eaten[id] || 0;
-        const home = ZONES.find((Z) => Z.fauna.some((f) => f[0] === id));
-        return `<div class="bcard ${n ? '' : 'unk'}"><img data-thumb="${id}" alt=""><b>${n ? S.name : '???'}</b><small>${n ? '×' + n : home ? home.name : ''}</small></div>`;
-      }).join('') + '</div>';
-      this.thumbs();
+      const pv = this.preview && this.preview.cat?.startsWith('w_') ? WARDROBE[this.preview.cat.slice(2)].find((x) => x.id === this.preview.id) : null;
+      const foot = pv && !st.ownsWear(this.preview.cat.slice(2), pv.id) ? `<button class="cta buywear" ${st.money < pv.cost ? 'disabled' : ''}>Comprar ${pv.name} <small>${coin}${pv.cost}</small></button>`
+        : `<p class="note">Kiri es quien cocina. Viste a tu chef como más te guste: los clientes lo notan.</p>`;
+      return `${seg}<h2>Sombrero</h2><div class="grid">${part('hat')}</div><h2>Delantal</h2><div class="grid">${part('apron')}</div>${foot}`;
     }
+    if (sub === 'upg') {
+      const rows = Object.entries(UPGRADES).map(([id, u]) => {
+        const l = st.level(id), cost = u.cost[l];
+        return `<div class="row"><span class="badgeic">${svg(u.icon)}</span><div class="rinfo"><b>${u.name} <small>nivel ${l + 1}/3</small></b><span>${u.desc[l]}${cost != null ? ` → <em>${u.desc[l + 1]}</em>` : ''}</span></div>
+          ${cost != null ? `<button class="buy" data-upg="${id}" ${st.money < cost ? 'disabled' : ''}>${coin}${cost}</button>` : `<span class="maxed">${svg('check')}</span>`}</div>`;
+      }).join('');
+      return `${seg}<div class="rows">${rows}</div>`;
+    }
+    const items = COSMETICS[sub].map((it) => {
+      const own = st.owns(sub, it.id), eq = st.d.equip[sub] === it.id, prev = this.preview?.cat === sub && this.preview.id === it.id;
+      const sw = sub === 'paint' || sub === 'wheels' ? `<i class="sw" style="background:${it.color}"></i>`
+        : sub === 'awning' ? `<i class="sw pat-${it.pat}" style="--a:${it.a};--b:${it.b}"></i>` : `<i class="sw roof roof-${it.id}"></i>`;
+      return `<button class="cos ${eq ? 'eq' : ''} ${prev ? 'prev' : ''}" data-cos="${it.id}">${sw}<b>${it.name}</b><span>${eq ? 'Puesto' : own ? 'Tuyo' : `${coin}${it.cost}`}</span>${it.charm ? `<small>+${it.charm} encanto</small>` : ''}</button>`;
+    }).join('');
+    const p = this.preview && this.preview.cat === sub ? COSMETICS[sub].find((x) => x.id === this.preview.id) : null;
+    const foot = p && !st.owns(sub, p.id) ? `<button class="cta buycos" ${st.money < p.cost ? 'disabled' : ''}>Comprar ${p.name} <small>${coin}${p.cost}</small></button>` : `<p class="note">Cada pieza de decoración suma encanto: llegan más clientes y esperan un poco más. Encanto actual: <b>${st.charm()}</b></p>`;
+    return `${seg}<div class="grid">${items}</div>${foot}`;
   }
 
-  // Render small portraits of every species once, with a throwaway renderer.
-  thumbs() {
-    const fill = () => this.root.querySelectorAll('img[data-thumb]').forEach((img) => { img.src = this.thumbCache[img.dataset.thumb]; });
-    if (this.thumbCache) { fill(); return; }
-    const cache = (this.thumbCache = {});
-    try {
-      const W = 160, H = 120;
-      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-      r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace;
-      const sc = new THREE.Scene();
-      sc.add(new THREE.HemisphereLight(0xdff8ff, 0x203040, 2.2));
-      const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(2, 3, 4); sc.add(dl);
-      const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
-      for (const id in SPECIES) {
-        const S = SPECIES[id];
-        const geo = buildShape(S.shape, S);
-        const mesh = new THREE.Mesh(geo, creatureMaterial(S));
-        geo.computeBoundingSphere();
-        const bs = geo.boundingSphere;
-        mesh.position.copy(bs.center).multiplyScalar(-1);
-        const grp = new THREE.Group(); grp.add(mesh); grp.rotation.set(0.15, -0.5, 0);
-        if (S.shape === 'jelly' || S.shape === 'orb') grp.rotation.set(0.3, 0, 0);
-        sc.add(grp);
-        cam.position.set(0, 0, bs.radius / Math.tan(THREE.MathUtils.degToRad(15)) * 1.05); cam.lookAt(0, 0, 0);
-        r.render(sc, cam);
-        cache[id] = r.domElement.toDataURL('image/png');
-        sc.remove(grp); geo.dispose(); mesh.material.dispose();
-      }
-      r.dispose(); r.forceContextLoss();
-    } catch { /* no thumbs */ }
-    fill();
+  marketHtml() {
+    const st = this.state, ids = st.neededIngredients(), cap = st.cap();
+    const cost = st.restockCost();
+    const deal = st.deal();
+    const rows = ids.map((id) => {
+      const I = INGREDIENTS[id], n = st.stockOf(id), pr = st.price(id);
+      return `<div class="row ${deal === id ? 'deal' : ''}"><img class="ing" src="${this.game.icons[id]}" alt=""><div class="rinfo"><b>${I.name} <small>${pr < I.cost ? `<s>${I.cost}</s> ` : ''}${coin}${pr} c/u</small>${deal === id ? '<em class="dealtag">Oferta del día</em>' : ''}</b>
+        <div class="stock"><i style="width:${(n / cap) * 100}%" class="${n < 4 ? 'low' : ''}"></i></div><span>${n} de ${cap}</span></div>
+        <button class="buy" data-buy="${id}" data-q="5" ${n >= cap || st.money < pr ? 'disabled' : ''}>+5</button></div>`;
+    }).join('');
+    return `<h2>Mercado del puerto</h2><p class="note">El arroz y el alga nori van incluidos. Lo demás se gasta con cada pieza.${deal ? ` Hoy el pescadero rebaja <b>${INGREDIENTS[deal].name.toLowerCase()}</b> a mitad de precio.` : ''}</p>
+      <button class="cta restock" ${cost === 0 || st.money < 1 ? 'disabled' : ''}>${cost === 0 ? 'Todo lleno' : `Llenar la nevera <small>${coin}${Math.min(cost, Math.floor(st.money))}${st.money < cost ? ' (lo que alcance)' : ''}</small>`}</button>
+      <div class="rows">${rows}</div>`;
   }
 
-  // ------------------------------------------------------------------ modals
-  modal(html) {
-    this.$('#modalCard').innerHTML = html;
-    this.$('#modal').classList.remove('hidden');
-    return this.$('#modalCard');
-  }
-  closeModal() { this.$('#modal').classList.add('hidden'); }
-
-  showPause() {
-    const st = this.g.state;
-    const card = this.modal(`<h3>PAUSA</h3>
-      <div class="pstats"><div><b>${st.level}</b><span>nivel</span></div><div><b>${fmt(st.maxDepth)} m</b><span>récord</span></div><div><b>${fmt(st.stats.eaten)}</b><span>devoradas</span></div><div><b>${Math.floor(st.stats.time / 60)} min</b><span>jugado</span></div></div>
-      <button class="big" data-a="resume">CONTINUAR</button><div class="row"><button data-a="set">Ajustes</button><button data-a="menu">Menú</button></div>`);
-    card.onclick = (e) => {
-      const a = e.target.closest('button')?.dataset.a; if (!a) return;
-      this.g.audio.play('ui');
-      if (a === 'resume') this.g.resume();
-      if (a === 'menu') { this.g.mode = 'paused'; this.g.toMenu(); }
-      if (a === 'set') this.showSettings('pause');
-    };
+  bookHtml() {
+    const st = this.state;
+    const cards = Object.entries(RECIPES).map(([id, R]) => {
+      const known = st.knows(id), canRep = st.d.rep >= (R.rep || 0);
+      const how = { form: 'Formar', roll: 'Enrollar y cortar', slice: 'Cortar', station: 'Servir' }[R.kind];
+      return `<div class="rcard ${known ? 'known' : ''} ${canRep ? '' : 'locked'}">
+        <img class="dish" src="${this.game.icons[id]}" alt="">
+        <b>${R.name}</b>
+        <div class="ings">${R.ing.map((i) => `<img src="${this.game.icons[i]}" alt="${INGREDIENTS[i].name}" title="${INGREDIENTS[i].name}">`).join('') || '<span class="how">Desde la estación</span>'}</div>
+        <span class="how">${how}</span><span class="price">${coin}${R.price}</span>
+        ${known ? `<span class="tag">${svg('check')} En el menú</span>` : canRep ? `<button class="buy" data-learn="${id}" ${st.money < R.learn ? 'disabled' : ''}>Aprender ${coin}${R.learn}</button>` : `<span class="tag lock">${svg('lock')} Reputación ${R.rep}</span>`}
+      </div>`;
+    }).join('');
+    return `<h2>Recetario</h2><div class="rgrid">${cards}</div>`;
   }
 
-  showSettings(from) {
-    const g = this.g, s = g.settings;
+  diaryHtml() {
+    const st = this.state, s = st.d.stats;
+    const vips = VIPS.map((v) => {
+      const h = st.vipHearts(v.id), next = Object.keys(VIP_GIFTS).map(Number).find((k) => k > h);
+      return `<div class="row vip"><span class="badgeic">${svg('heart')}</span><div class="rinfo"><b>${v.name}</b><span>${h ? `${h} visitas felices` : `Suele ir a ${districtById(v.district).name}`}</span>${h && next ? `<span>Regalo en la visita ${next}</span>` : ''}</div><span class="hearts">${'<i></i>'.repeat(Math.min(10, h))}</span></div>`;
+    }).join('');
+    const k = st.storyStep(), S = STORY[k], N = STORY[k + 1];
+    const prog = N ? Math.min(1, Math.min(st.d.rep / N.rep, N.money ? st.money / N.money : 1)) : 1;
+    const story = `<div class="story"><div class="steps">${STORY.map((x, i) => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div>
+      <b>${S.title}</b><p>${S.text}</p>
+      ${N ? `<div class="stock"><i style="width:${(prog * 100).toFixed(0)}%"></i></div><span class="meta">Siguiente: ${N.title} · ${N.rep} de reputación${N.money ? ` y ${N.money} monedas ahorradas` : ''}</span>` : ''}</div>`;
+    return `<h2>La libreta de la abuela Hana</h2>${story}<h2>Tu diario</h2>
+      <div class="stats"><div><b>${s.days}</b><span>días abiertos</span></div><div><b>${s.served}</b><span>clientes</span></div><div><b>${s.earned}</b><span>ganado</span></div><div><b>x${s.bestCombo}</b><span>mejor combo</span></div><div><b>${st.d.festivals || 0}</b><span>festivales</span></div><div><b>${VIPS.filter((v) => st.vipHearts(v.id) > 0).length}</b><span>amigos</span></div></div>
+      <h2>Clientes habituales</h2><div class="rows">${vips}</div>
+      <button class="cta ghost settingsbtn">Ajustes</button>`;
+  }
+
+  onSheetClick(e) {
+    const t = e.target.closest('button'); if (!t || t.disabled) return;
+    const st = this.state, g = this.game;
+    if (t.dataset.district) { if (t.classList.contains('locked')) { g.audio.play('error'); this.toast(`Necesitas ${districtById(t.dataset.district).rep} de reputación`); return; } this.click(); this.selDistrict = t.dataset.district; this.rerender(); return; }
+    if (t.dataset.buff) { st.setBuff(t.dataset.buff); g.audio.play('goal'); this.toast(BUFFS.find((b) => b.id === t.dataset.buff).desc); this.rerender(); return; }
+    if (t.dataset.wear) {
+      const [cat, id] = t.dataset.wear.split(':');
+      if (st.ownsWear(cat, id)) { st.wear(cat, id); g.garage.dressChef(); g.garage.chef.cheer(); this.preview = null; g.audio.play('plop'); }
+      else { this.preview = { cat: 'w_' + cat, id }; const w = { ...st.d.wear, [cat]: id }; g.garage.previewChef(w.hat, WARDROBE.apron.find((a) => a.id === w.apron).color); this.click(); }
+      this.rerender(); return;
+    }
+    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { g.garage.dressChef(); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
+    if (t.dataset.go) { this.click(); g.audio.unlock(); g.startDay(t.dataset.go); return; }
+    if (t.dataset.sub) { this.click(); this.subTab = t.dataset.sub; g.truck.apply(st.d.equip); g.garage.dressChef(); this.preview = null; this.renderSheet(); return; }
+    if (t.dataset.cos) {
+      const cat = this.subTab, id = t.dataset.cos;
+      if (st.owns(cat, id)) { st.equip(cat, id); g.truck.apply(st.d.equip); this.preview = null; g.audio.play('plop'); }
+      else { this.preview = { cat, id }; g.truck.apply({ ...st.d.equip, [cat]: id }); this.click(); }
+      this.rerender(); return;
+    }
+    if (t.classList.contains('buycos')) { const p = this.preview; if (p && st.buyCosmetic(p.cat, p.id)) { g.truck.apply(st.d.equip); g.audio.play('buy'); this.toast('¡Estrenado!'); this.preview = null; } this.rerender(); return; }
+    if (t.dataset.upg) { if (st.upgrade(t.dataset.upg)) { g.audio.play('buy'); this.toast(`${UPGRADES[t.dataset.upg].name} mejorado`); } this.rerender(); return; }
+    if (t.dataset.buy) { const n = st.buy(t.dataset.buy, +t.dataset.q); if (n) g.audio.play('cash'); else g.audio.play('error'); this.rerender(); return; }
+    if (t.classList.contains('restock')) { const n = st.restockAll(); if (n) { g.audio.play('cash'); this.toast(`Compradas ${n} piezas`); } this.rerender(); return; }
+    if (t.dataset.learn) { if (st.learn(t.dataset.learn)) { g.audio.play('goal'); this.toast(`Nueva receta: ${RECIPES[t.dataset.learn].name}`); } this.rerender(); return; }
+    if (t.classList.contains('settingsbtn')) { this.click(); this.settings(); }
+  }
+
+  // ---------------- modals ----------------
+  modal(html, onClick) {
+    const m = this.$('.modal'); m.innerHTML = `<div class="card">${html}</div>`; m.classList.remove('hidden');
+    m.onclick = (e) => { const b = e.target.closest('button'); if (b) onClick?.(b, m); };
+    return m;
+  }
+  close() { this.$('.modal').classList.add('hidden'); this.$('.modal').innerHTML = ''; }
+
+  intro() {
+    this.modal(`<div class="introart"><img src="${this.game.icons.nigiri_salmon}" alt=""><img src="${this.game.icons.maki_cucumber}" alt=""><img src="${this.game.icons.tea}" alt=""></div>
+      <h1>Wasabi Wagon</h1>
+      <p class="lead">La abuela Hana te ha dejado su vieja furgoneta de sushi y su libreta de recetas. Recorre los pueblos de la costa con Kiri, cocina a mano y cumple su sueño: abrir el Restaurante Hana.</p>
+      <ol class="steps">
+        <li><b>Toca los ingredientes</b> que pide el cliente: se marcan en verde.</li>
+        <li><b>Forma, enrolla o corta</b>: toca la tabla o desliza el dedo.</li>
+        <li><b>Toca el plato</b> en la barra para servirlo antes de que se canse.</li>
+      </ol>
+      <button class="cta" data-a="go">Abrir el primer día</button>`, (b) => { this.click(); this.close(); });
+  }
+
+  summary(s) {
+    const stars = [1, 2, 3].map((i) => `<i class="${i <= s.stars ? 'on' : ''}">${svg('star')}</i>`).join('');
+    const title = ['Día flojo', 'Buen día', '¡Gran día!', '¡Día perfecto!'][s.stars];
+    const goals = s.goals.map((g) => `<li class="${g.done ? 'done' : ''}">${svg(g.done ? 'check' : 'star')}<span>${this.state.goalText(g)}</span><em>${g.done ? `+${g.reward}` : '—'}</em></li>`).join('');
+    const vip = s.vip ? `<p class="vipline">${svg('heart')} <b>${s.vip.name}</b>: «${s.vip.line}»${s.vip.gift ? ` Te deja un regalo de ${s.vip.gift} monedas.` : ''}</p>` : '';
+    this.modal(`<div class="stars">${stars}</div><h1>${title}</h1>
+      <div class="sumrows">
+        <div><span>Clientes atendidos</span><b>${s.served}</b></div>
+        <div><span>Se fueron sin comer</span><b>${s.lost}</b></div>
+        <div><span>Ventas y propinas</span><b>${coin}${s.earned}</b></div>
+        ${s.drive ? `<div><span>Monedas en la carretera</span><b>${coin}${s.drive.coins}</b></div>` : ''}
+        <div><span>Mejor combo</span><b>x${s.bestCombo}</b></div>
+        <div><span>Reputación</span><b class="${s.rep >= 0 ? 'up' : 'down'}">${s.rep >= 0 ? '+' : ''}${s.rep}</b></div>
+      </div>
+      ${s.festival ? `<p class="festline ${s.festival.won ? 'won' : ''}">${svg('lantern')}<span>${s.festival.won ? `¡Has ganado el festival! ${s.festival.you} contra ${s.festival.them}. Premio: ${coin}150 y +8 de reputación.` : `El camión rojo vendió más (${s.festival.them} contra ${s.festival.you}). ¡En el próximo festival!`}</span></p>` : ''}
+      <h2>Objetivos</h2><ul class="goals">${goals}</ul>${vip}
+      <button class="cta" data-a="home">Volver a la base</button>`, (b) => { if (b.dataset.a === 'home') { this.click(); this.close(); this.game.backToGarage(); } });
+  }
+
+  pauseMenu() {
+    if (this.game.mode !== 'service') return;
+    this.game.service.paused = true;
+    this.settings(true);
+  }
+  settings(inGame = false) {
+    const s = this.game.settings;
     const q = ['auto', 'low', 'medium', 'high'], qn = { auto: 'Auto', low: 'Baja', medium: 'Media', high: 'Alta' };
-    const card = this.modal(`<h3>AJUSTES</h3>
-      <label class="sl">Efectos <input type="range" min="0" max="1" step="0.05" value="${s.sound}" data-k="sound"></label>
-      <label class="sl">Música <input type="range" min="0" max="1" step="0.05" value="${s.music}" data-k="music"></label>
-      <div class="seg-l">Calidad gráfica</div><div class="seg">${q.map((k) => `<button data-q="${k}" class="${s.quality === k ? 'on' : ''}">${qn[k]}</button>`).join('')}</div>
-      <label class="tg"><span>Vibración</span><input type="checkbox" ${s.vibrate ? 'checked' : ''} data-k="vibrate"><i></i></label>
-      <button class="big" data-a="back">LISTO</button>
-      <button class="danger" data-a="wipe">Borrar partida</button>`);
-    card.querySelectorAll('input[type=range]').forEach((el) => el.addEventListener('input', () => { s[el.dataset.k] = +el.value; g.saveSettings(); }));
-    card.querySelector('input[type=checkbox]').addEventListener('change', (e) => { s.vibrate = e.target.checked; g.saveSettings(); });
-    card.onclick = (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      g.audio.play('ui');
-      if (b.dataset.q) { g.autoQ = null; g.setQuality(b.dataset.q); g.saveSettings(); card.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b)); }
-      if (b.dataset.a === 'back') { if (from === 'pause') this.showPause(); else this.closeModal(); }
-      if (b.dataset.a === 'wipe') {
-        if (b.dataset.sure) g.wipe();
-        else { b.dataset.sure = '1'; b.textContent = '¿Seguro? Toca otra vez para borrar todo'; }
+    this.modal(`<h1>${inGame ? 'Pausa' : 'Ajustes'}</h1>
+      <label class="set"><span>Efectos</span><input type="range" min="0" max="1" step="0.05" value="${s.sound}" data-k="sound"></label>
+      <label class="set"><span>Música</span><input type="range" min="0" max="1" step="0.05" value="${s.music}" data-k="music"></label>
+      <div class="set"><span>Vibración</span><button class="toggle ${s.vibrate ? 'on' : ''}" data-a="vib">${s.vibrate ? 'Sí' : 'No'}</button></div>
+      <div class="set"><span>Calidad</span><div class="seg small">${q.map((x) => `<button data-q="${x}" class="${s.quality === x ? 'on' : ''}">${qn[x]}</button>`).join('')}</div></div>
+      <button class="cta" data-a="close">${inGame ? 'Seguir cocinando' : 'Hecho'}</button>
+      ${inGame ? '<button class="cta ghost" data-a="quit">Cerrar el puesto ya</button>' : '<button class="cta ghost danger" data-a="reset">Borrar partida</button>'}`, (b, m) => {
+      const a = b.dataset.a;
+      if (b.dataset.q) { this.game.setSettings({ quality: b.dataset.q }); m.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b)); return; }
+      if (a === 'vib') { this.game.setSettings({ vibrate: !s.vibrate }); b.classList.toggle('on', s.vibrate); b.textContent = s.vibrate ? 'Sí' : 'No'; return; }
+      if (a === 'close') { this.click(); this.close(); if (inGame) this.game.service.paused = false; return; }
+      if (a === 'quit') { this.close(); const sv = this.game.service; sv.paused = false; sv.closing = true; sv.time = Math.max(sv.time, 150); sv.customers.forEach((c) => { if (!c.leaving) sv.leave(c, false); }); return; }
+      if (a === 'reset') {
+        if (b.dataset.sure) { this.state.reset(); this.game.truck.apply(this.state.d.equip); this.close(); this.showHub(); this.toast('Partida nueva'); return; }
+        b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar todo';
       }
-    };
+    });
+    this.$('.modal').querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => this.game.setSettings({ [r.dataset.k]: +r.value })));
   }
 
-  showDeath(d) {
-    const st = this.g.state;
-    const card = this.modal(`<h3 class="red">TE HAN DEVORADO</h3><p class="sub">Causa: <b>${d.by}</b></p>
-      <p class="sub">Pierdes ${d.lost} de biomasa. Conservas tu nivel, tus mutaciones y tu ADN.</p>
-      <div class="pstats"><div><b>${st.level}</b><span>nivel</span></div><div><b>${fmt(st.maxDepth)} m</b><span>récord</span></div><div><b>${st.stats.deaths}</b><span>muertes</span></div></div>
-      <button class="big" data-a="re">RENACER</button><button data-a="evo">${icon('evo')} Evolucionar antes</button>`);
-    card.onclick = (e) => {
-      const a = e.target.closest('button')?.dataset.a; if (!a) return;
-      this.g.audio.play('ui');
-      this.g.respawn();
-      if (a === 'evo') this.g.openPanel();
-    };
+  // ---------------- small things ----------------
+  toast(text) {
+    const t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
+    const box = this.$('.toasts'); box.appendChild(t);
+    while (box.children.length > 2) box.firstChild.remove();
+    setTimeout(() => t.classList.add('out'), 1900); setTimeout(() => t.remove(), 2300);
   }
-
-  showVictory() {
-    const st = this.g.state;
-    const card = this.modal(`<h3 class="gold">HAS DOMINADO EL ABISMO</h3>
-      <p class="sub">El Leviatán Primigenio ha caído. Eres la criatura más temible del océano.</p>
-      <div class="pstats"><div><b>${st.level}</b><span>nivel</span></div><div><b>${fmt(st.stats.eaten)}</b><span>devoradas</span></div><div><b>${Math.floor(st.stats.time / 60)} min</b><span>jugado</span></div></div>
-      <p class="sub">Puedes seguir explorando o <b>renacer en un nuevo ciclo</b>: vuelves al arrecife, las presas te nutren más, los jefes son más fieros y conservas tus pieles y tu bestiario.</p>
-      <button class="big" data-a="cycle">NUEVO CICLO</button><button data-a="stay">Seguir explorando</button>`);
-    card.onclick = (e) => {
-      const a = e.target.closest('button')?.dataset.a; if (!a) return;
-      this.g.audio.play('ui');
-      if (a === 'cycle') this.g.newCycle();
-      this.closeModal();
-    };
+  driveToast(text) { const d = this.$('.dtoast'); d.textContent = text; d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }
+  driveHud(p, coins) {
+    this.$('.track i').style.width = (p * 100) + '%';
+    this.$('.track .van').style.left = (p * 100) + '%';
+    this.$('.drivehud .money b').textContent = coins;
   }
+  fade(mid) {
+    const f = this.$('.fader'); f.classList.add('on');
+    setTimeout(() => { mid(); setTimeout(() => f.classList.remove('on'), 120); }, 380);
+  }
+  update() { }
 }
+
+function nextFest(day) { let d = day + 1; while (!isFestivalDay(d)) d++; return isFestivalDay(day) ? day : d; }

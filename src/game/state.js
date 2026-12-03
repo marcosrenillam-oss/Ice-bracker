@@ -1,0 +1,128 @@
+// Persistent player state plus the helpers that read and change it.
+import { loadSave, writeSave } from '../engine/save.js';
+import { INGREDIENTS, RECIPES, STARTER_RECIPES, COSMETICS, UPGRADES, upg, DISTRICTS, VIPS, GOAL_POOL, BIN_ORDER, WARDROBE, STORY, isFestivalDay } from './data.js';
+
+function fresh() {
+  return {
+    v: 1, money: 60, rep: 0, day: 1, district: 'parque', tutorial: true,
+    stock: { salmon: 8, cucumber: 8 },
+    recipes: [...STARTER_RECIPES],
+    upgrades: { knife: 0, tray: 0, speaker: 0, fridge: 0, lantern: 0, sign: 0 },
+    owned: { paint: ['mint'], awning: ['red'], roof: ['none'], wheels: ['white'] },
+    equip: { paint: 'mint', awning: 'red', roof: 'none', wheels: 'white' },
+    vip: {}, goals: null, buff: null, buffDay: 0, deal: null, dealDay: 0, festivals: 0,
+    wardrobe: { hat: ['band'], apron: ['indigo'] }, wear: { hat: 'band', apron: 'indigo' },
+    stats: { served: 0, earned: 0, bestCombo: 0, days: 0 },
+  };
+}
+
+export class State {
+  constructor() {
+    const s = loadSave();
+    this.d = s ? { ...fresh(), ...s, stats: { ...fresh().stats, ...(s.stats || {}) } } : fresh();
+    if (!this.d.wardrobe) { this.d.wardrobe = fresh().wardrobe; this.d.wear = fresh().wear; }
+    if (!this.d.goals) this.rollGoals();
+    this.listeners = new Set();
+  }
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit() { for (const fn of this.listeners) fn(this.d); }
+  save() { writeSave(this.d); this.emit(); }
+  reset() { this.d = fresh(); this.rollGoals(); this.save(); }
+
+  get money() { return this.d.money; }
+  spend(n) { if (this.d.money < n) return false; this.d.money -= n; this.save(); return true; }
+  earn(n) { this.d.money += n; }
+
+  cap() { return upg.cap(this.d.upgrades.fridge); }
+  stockOf(id) { return INGREDIENTS[id]?.staple ? Infinity : this.d.stock[id] || 0; }
+  take(id) { if (INGREDIENTS[id].staple) return true; if (!this.d.stock[id]) return false; this.d.stock[id]--; return true; }
+  // ingredients needed by any learned recipe, in bin order
+  neededIngredients() {
+    const set = new Set();
+    for (const r of this.d.recipes) for (const i of RECIPES[r].ing) if (!INGREDIENTS[i].staple) set.add(i);
+    return BIN_ORDER.filter((i) => set.has(i));
+  }
+  buy(id, qty) {
+    const room = this.cap() - (this.d.stock[id] || 0);
+    const n = Math.min(qty, room), cost = n * this.price(id);
+    if (n <= 0 || this.d.money < cost) return 0;
+    this.d.money -= cost; this.d.stock[id] = (this.d.stock[id] || 0) + n; this.save(); return n;
+  }
+  // Fill every needed ingredient up to the fridge cap, cheapest first, as far as money allows.
+  restockAll() {
+    let bought = 0;
+    const ids = this.neededIngredients().sort((a, b) => this.price(a) - this.price(b));
+    for (const id of ids) {
+      const room = this.cap() - (this.d.stock[id] || 0);
+      const afford = Math.floor(this.d.money / this.price(id));
+      const n = Math.max(0, Math.min(room, afford));
+      if (n) { this.d.money -= n * this.price(id); this.d.stock[id] = (this.d.stock[id] || 0) + n; bought += n; }
+    }
+    this.save(); return bought;
+  }
+  restockCost() { let c = 0; for (const id of this.neededIngredients()) c += Math.max(0, this.cap() - (this.d.stock[id] || 0)) * this.price(id); return c; }
+
+  knows(r) { return this.d.recipes.includes(r); }
+  learn(r) {
+    const R = RECIPES[r];
+    if (this.knows(r) || this.d.rep < (R.rep || 0) || this.d.money < R.learn) return false;
+    this.d.money -= R.learn; this.d.recipes.push(r);
+    // a free starter pack of each new ingredient
+    for (const i of R.ing) if (!INGREDIENTS[i].staple && !this.d.stock[i]) this.d.stock[i] = 5;
+    this.save(); return true;
+  }
+
+  level(u) { return this.d.upgrades[u] || 0; }
+  upgrade(u) {
+    const l = this.level(u), cost = UPGRADES[u].cost[l];
+    if (cost == null || this.d.money < cost) return false;
+    this.d.money -= cost; this.d.upgrades[u] = l + 1; this.save(); return true;
+  }
+
+  owns(cat, id) { return this.d.owned[cat].includes(id); }
+  buyCosmetic(cat, id) {
+    const it = COSMETICS[cat].find((c) => c.id === id);
+    if (!it || this.owns(cat, id) || this.d.money < it.cost) return false;
+    this.d.money -= it.cost; this.d.owned[cat].push(id); this.d.equip[cat] = id; this.save(); return true;
+  }
+  equip(cat, id) { if (!this.owns(cat, id)) return false; this.d.equip[cat] = id; this.save(); return true; }
+  charm() { let c = 0; for (const cat of Object.keys(COSMETICS)) c += COSMETICS[cat].find((x) => x.id === this.d.equip[cat])?.charm || 0; return c; }
+
+  unlocked(d) { return this.d.rep >= d.rep && (!d.festival || isFestivalDay(this.d.day)); }
+  festivalToday() { return isFestivalDay(this.d.day) && this.d.rep >= 15; }
+
+  // today's market deal: one ingredient at half price
+  deal() {
+    if (this.d.dealDay !== this.d.day) {
+      const pool = this.neededIngredients();
+      this.d.deal = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null; this.d.dealDay = this.d.day;
+    }
+    return this.d.deal;
+  }
+  price(id) { return Math.max(1, Math.ceil(INGREDIENTS[id].cost * (this.deal() === id ? 0.5 : 1))); }
+  buff() { return this.d.buffDay === this.d.day ? this.d.buff : null; }
+  setBuff(id) { this.d.buff = id; this.d.buffDay = this.d.day; this.save(); }
+
+  ownsWear(cat, id) { return this.d.wardrobe[cat].includes(id); }
+  buyWear(cat, id) {
+    const it = WARDROBE[cat].find((x) => x.id === id);
+    if (!it || this.ownsWear(cat, id) || this.d.money < it.cost) return false;
+    this.d.money -= it.cost; this.d.wardrobe[cat].push(id); this.d.wear[cat] = id; this.save(); return true;
+  }
+  wear(cat, id) { if (!this.ownsWear(cat, id)) return false; this.d.wear[cat] = id; this.save(); return true; }
+
+  storyStep() { let i = 0; STORY.forEach((s, k) => { if (this.d.rep >= s.rep && this.d.money >= s.money) i = k; }); return Math.max(i, this.d.storyMax || 0); }
+  // reputation "level": every district unlock and a few steps in between
+  repStars() { return Math.min(5, DISTRICTS.filter((d) => this.d.rep >= d.rep).length); }
+
+  vipHearts(id) { return this.d.vip[id] || 0; }
+
+  rollGoals() {
+    const tier = Math.min(3, Math.floor(this.d.rep / 30));
+    const pool = [...GOAL_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
+    this.d.goals = pool.map((g) => ({ id: g.id, t: g.t, n: g.n[tier], reward: 20 + tier * 15 + (g.id === 'nolost' ? 15 : 0) }));
+  }
+  goalText(g) { return GOAL_POOL.find((x) => x.id === g.id).text(g.n); }
+}
+
+export { VIPS };

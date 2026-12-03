@@ -1,9 +1,9 @@
 {
-  "name": "abisal",
+  "name": "wasabi-wagon",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "ABISAL \u2014 evolve a bioluminescent creature in the deep ocean",
+  "description": "Wasabi Wagon: a cozy sushi food-truck game for phones",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -15,7 +15,7 @@
     "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
-    "@fontsource/exo-2": "^5.3.0",
+    "@fontsource/baloo-2": "^5.3.0",
     "three": "^0.187.0"
   }
 }

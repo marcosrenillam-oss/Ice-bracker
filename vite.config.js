@@ -4,23 +4,23 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version || '1.0.0') },
-  build: { target: 'es2020' },
+  build: { target: 'es2020', chunkSizeWarningLimit: 1200 },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'ABISAL',
-        short_name: 'Abisal',
-        description: 'Come, crece, muta y desciende al abismo.',
+        name: 'Wasabi Wagon',
+        short_name: 'Wasabi Wagon',
+        description: 'Tu food truck de sushi: prepara, enrolla, corta y sirve por toda la ciudad.',
         start_url: './',
         scope: './',
         display: 'fullscreen',
         display_override: ['fullscreen', 'standalone'],
         orientation: 'portrait',
-        background_color: '#020812',
-        theme_color: '#020812',
+        background_color: '#1E3B34',
+        theme_color: '#1E3B34',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
