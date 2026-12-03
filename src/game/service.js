@@ -245,7 +245,7 @@ export class Service {
     const L = land ? {
       passY: -0.02, plate: 0.17, plateGap: 0.21,
       tea: [-0.74, -0.35, 0.22], miso: [0.74, -0.35, 0.21], board: [0, -0.41, 0.56], rice: [-0.45, -0.43, 0.25], nori: [0.45, -0.44, 0.24],
-      bins: (n) => n > 7 ? { rows: [-0.64, -0.88], size: 0.19, gap: 0.23 } : { rows: [-0.8], size: n > 5 ? 0.21 : 0.24, gap: n > 5 ? 0.25 : 0.29 },
+      bins: (n) => n > 7 ? { rows: [-0.62, -0.85], size: 0.19, gap: 0.23 } : { rows: [-0.76], size: n > 5 ? 0.21 : 0.24, gap: n > 5 ? 0.25 : 0.29 },
       trash: [0.33, -0.22], guide: [0.66, -0.8],
     } : {
       passY: -0.02, plate: 0.23, plateGap: 0.25,

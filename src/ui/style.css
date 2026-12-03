@@ -358,7 +358,7 @@ i.coin { display: inline-block; width: 1em; height: 1em; border-radius: 50%; bac
 .bubble .pat { width: 100%; height: 6px; border-radius: 3px; background: var(--rice-2); overflow: hidden; }
 .bubble .pat i { display: block; height: 100%; background: var(--wasabi); border-radius: 3px; transition: background .3s; }
 .bubble .pat i.y { background: var(--gold); } .bubble .pat i.r { background: var(--maguro); }
-.badge { position: absolute; left: 0; top: 0; translate: -50% -50%; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--nori); color: var(--rice); font-size: 14px; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--rice); }
+.badge { position: absolute; left: 0; top: 0; translate: -50% -50%; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--nori); color: var(--rice); font-size: 14px; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--rice); z-index: 1; }
 .badge.low { background: var(--gold); color: var(--nori); }
 .badge.out { background: var(--maguro); }
 .ring { position: absolute; left: 0; top: 0; translate: -50% -50%; border-radius: 18px; border: 3px solid var(--wasabi); box-shadow: 0 0 0 3px rgba(166,209,58,.3), 0 0 18px rgba(166,209,58,.7); opacity: 0; transition: opacity .2s; }
