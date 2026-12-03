@@ -10,6 +10,7 @@ import { woodTex, bambooTex, radialTex } from './tex.js';
 import { Env, backdrop, animateBackdrop } from './world.js';
 import { Customer } from './customer.js';
 import { model } from './assets.js';
+import { HAPTIC } from '../engine/haptics.js';
 
 const CY = 0.62;          // counter height (outside ground is y = 0)
 const CAM_H = 0.72;       // camera height above the counter
@@ -106,6 +107,11 @@ export class Service {
     this.steam = [];
     const sm = new THREE.SpriteMaterial({ map: radialTex('steam', 'rgba(255,255,255,0.9)'), transparent: true, opacity: 0.3, depthWrite: false });
     for (let i = 0; i < 10; i++) { const p = new THREE.Sprite(sm.clone()); p.userData.t = i / 10; p.userData.host = i % 2 ? 'miso' : 'rice'; s.add(p); this.steam.push(p); }
+
+    // little gold sparks for finished dishes and happy customers
+    this.sparks = [];
+    const spm = new THREE.SpriteMaterial({ map: radialTex('spark', 'rgba(255,236,160,1)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (let i = 0; i < 40; i++) { const p = new THREE.Sprite(spm.clone()); p.visible = false; p.userData = { life: 0, v: new THREE.Vector3() }; s.add(p); this.sparks.push(p); }
 
     // the pass: a raised shelf where finished plates wait
     this.pass = M(rb(1, 0.06, 0.2, 0.02), new THREE.MeshStandardMaterial({ map: woodTex('#B98552', 'pass'), roughness: 0.6 }), 0, 0, 0); s.add(this.pass);
@@ -211,75 +217,114 @@ export class Service {
   // ---------------- layout ----------------
   layout(w, h) {
     if (!w || !this.district) return;
-    const cam = this.camera; cam.aspect = w / h; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    this.w = w; this.h = h;
-    const tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * cam.aspect;
+    // Two layouts. Portrait: stations stacked under the window. Landscape (laptops, phones on their side):
+    // a narrower lens, the window higher, the stations in one row and the boxes in a row under them.
+    // Everything is measured in `u`, a unit in pixels: the width of a phone, or what the height allows on
+    // tablets and laptops, so the kitchen keeps its proportions on any screen.
+    const land = w / h > 1.05; this.land = land;
+    const cam = this.camera; cam.aspect = w / h; cam.fov = land ? 42 : FOV;
+    // landscape: the eye sits a bit higher and looks flatter, so the customers' heads stay below the
+    // top bar with room for their order bubbles
+    cam.position.y = CY + (land ? 0.95 : CAM_H);
+    cam.rotation.set(land ? -0.24 : -0.3, 0, 0, 'YXZ'); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    this.w = w; this.h = h; this.topY = 0;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), tanH = tanV * cam.aspect;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     const onCounter = (nx, ny, y = CY) => {
       const v = new THREE.Vector3(nx, ny, 0.5).unproject(cam).sub(cam.position).normalize();
       const t = (y - cam.position.y) / v.y; return cam.position.clone().addScaledVector(v, t);
     };
     const widthAt = (p, frac) => frac * 2 * p.clone().sub(cam.position).dot(fwd) * tanH;
-    // narrow phones get slightly larger relative pieces
-    const k = clamp(0.46 / cam.aspect, 0.85, 1.15);
-    const put = (obj, nx, ny, frac, base) => { const p = onCounter(nx, ny); obj.position.copy(p); const s = widthAt(p, frac) / base; obj.scale.setScalar(s); return { p, s }; };
-    const rect = (nx, ny, fw, fh) => ({ x: (nx + 1) / 2 * w, y: (1 - ny) / 2 * h, w: fw * w, h: fh * h });
+    const halfWidthAt = (z) => new THREE.Vector3(0, CY, z).sub(cam.position).dot(fwd) * tanH;
+    const u = land ? Math.min(h * 0.95, w / 2.1) : Math.min(w, h * 0.52);
+    this.u = u;
+    const N = (xu) => (xu * u * 2) / w; // offset from the centre in u → NDC
+    const put = (obj, xu, ny, su, base) => { const p = onCounter(N(xu), ny); obj.position.copy(p); const s = widthAt(p, (su * u) / w) / base; obj.scale.setScalar(s); return { p, s }; };
+    const rect = (xu, ny, wu, hu) => ({ x: w / 2 + xu * u, y: (1 - ny) / 2 * h, w: wu * u, h: hu * u });
     this.rects = {};
+    const L = land ? {
+      passY: -0.02, plate: 0.17, plateGap: 0.21,
+      tea: [-0.74, -0.35, 0.22], miso: [0.74, -0.35, 0.21], board: [0, -0.41, 0.56], rice: [-0.45, -0.43, 0.25], nori: [0.45, -0.44, 0.24],
+      bins: (n) => n > 7 ? { rows: [-0.64, -0.88], size: 0.19, gap: 0.23 } : { rows: [-0.8], size: n > 5 ? 0.21 : 0.24, gap: n > 5 ? 0.25 : 0.29 },
+      trash: [0.33, -0.22], guide: [0.66, -0.8],
+    } : {
+      passY: -0.02, plate: 0.23, plateGap: 0.25,
+      tea: [-0.37, -0.15, 0.25], miso: [0.37, -0.15, 0.23], board: [0, -0.36, 0.5], rice: [-0.375, -0.38, 0.24], nori: [0.375, -0.39, 0.235],
+      bins: (n) => n > 5 ? { rows: [-0.6, -0.84], size: n > 8 ? 0.17 : 0.2, gap: n > 8 ? 0.19 : 0.23 } : { rows: [-0.69], size: n > 3 ? 0.21 : 0.28, gap: n > 3 ? 0.235 : 0.32 },
+      trash: [0.31, -0.2],
+    };
 
     // pass, sill, wall, posts and customers line up behind it
-    const passY = 0.06;
+    const passY = L.passY; this.passNy = passY;
     const pp = put(this.pass, 0, passY, 1.2, this.passBase); this.pass.position.y = CY + 0.03 * pp.s;
+    this.pass.scale.x = pp.s * (w / u); // full width, but only as deep and thick as on a phone
     const sillZ = pp.p.z - 0.15 * pp.s;
+    { // the counter top ends at the window, otherwise it hides the customers on wide screens
+      const near = cam.position.z + 0.4, depth = near - sillZ;
+      this.counter.scale.set(Math.max(1, (halfWidthAt(sillZ) * 2.2) / 8), depth / 3.6, 1); this.counter.position.z = (near + sillZ) / 2;
+    }
     this.sill.position.set(0, CY + 0.01, sillZ); this.wall.position.set(0, CY - 0.41, sillZ - 0.02);
     const dS = new THREE.Vector3(0, CY, sillZ).sub(cam.position).dot(fwd);
     const halfS = dS * tanH;
     this.posts[0].position.set(-halfS * 0.99, CY + 1.2, sillZ); this.posts[1].position.set(halfS * 0.99, CY + 1.2, sillZ);
     this.backdrop.position.z = sillZ; this.backdrop.position.y = STEP;
-    { // awning: bottom edge at 13% from the top of the screen, at the window's depth
-      const ny = 0.8, v = new THREE.Vector3(0, ny, 0.5).unproject(cam).sub(cam.position).normalize();
+    { // awning: bottom edge near the top of the screen, at the window's depth
+      const ny = land ? 0.84 : 0.8, v = new THREE.Vector3(0, ny, 0.5).unproject(cam).sub(cam.position).normalize();
       const t = (sillZ - 0.6 - cam.position.z) / v.z, p = cam.position.clone().addScaledVector(v, t);
       const wv = 2.2 * (p.clone().sub(cam.position).dot(fwd)) * tanH;
       this.awn.position.copy(p); this.awn.scale.set(wv, wv, wv); this.awn.rotation.x = -0.25;
     }
-    // customers stand where three of them fit across the screen, at least a step behind the counter
+    // customers: in portrait three fit across the screen; in landscape they stand close together in the
+    // middle and are sized by the height, so they don't turn into giants on a wide screen
     const fwdZ = -fwd.z;
-    const dWant = Math.max(dS + 0.9, 1.2 / tanH);
+    let dWant, halfC;
+    if (land) {
+      dWant = Math.max(dS + 0.9, 2.5);
+      halfC = dWant * tanH;
+      this.custScale = 1;
+      const sp = Math.min(0.64 * halfC, 1.25);
+      this.slotX = [-sp, 0, sp];
+    } else {
+      dWant = Math.max(dS + 0.9, 1.2 / tanH, 4.2); // tablets: keep the customers from looming
+      halfC = dWant * tanH;
+      this.slotX = [-0.64 * halfC, 0, 0.64 * halfC];
+      this.custScale = clamp(halfC / 1.55, 0.7, 0.92);
+    }
     this.custZ = cam.position.z - dWant / fwdZ;
-    const halfC = dWant * tanH;
-    this.slotX = [-0.64 * halfC, 0, 0.64 * halfC];
-    this.custScale = clamp(halfC / 1.55, 0.7, 0.92);
     this.offX = halfC + 1.2;
     this.env.frame(new THREE.Vector3(0, CY, sillZ - 1), 6);
-    if (this.rival) { this.rival.group.position.set(-halfC * 1.7 - 2.2, STEP, this.custZ - 4.5); this.rival.group.rotation.set(0, 0.5, 0); }
+    if (this.rival) { this.rival.group.position.set(-Math.min(halfC, 3) * 1.7 - 2.2, STEP, this.custZ - 4.5); this.rival.group.rotation.set(0, 0.5, 0); }
     // plate slots on the pass
     this.traySlots = [];
     const n = this.trayMax;
     for (let i = 0; i < n; i++) {
-      const nx = (i - (n - 1) / 2) * (n > 3 ? 0.44 : 0.5);
-      const p = onCounter(nx, passY + 0.03, CY + 0.06 * pp.s);
-      this.traySlots.push({ p, s: widthAt(p, 0.23 * k) / 0.46, nx, ny: passY + 0.03 });
-      this.rects['tray' + i] = rect(nx, passY + 0.1, 0.24, 0.1);
+      const xu = (i - (n - 1) / 2) * L.plateGap * (n > 3 ? 0.9 : 1);
+      const p = onCounter(N(xu), passY + 0.03, CY + 0.06 * pp.s);
+      this.traySlots.push({ p, s: widthAt(p, (L.plate * u) / w) / 0.46, nx: N(xu), ny: passY + 0.03 });
+      this.rects['tray' + i] = rect(xu, passY + 0.1, L.plate + 0.02, 0.2);
     }
-    // stations row
-    put(this.tea, -0.72, -0.1, 0.24 * k, this.teaBase); this.rects.tea = rect(-0.72, -0.06, 0.26, 0.11);
-    if (this.miso.visible) { put(this.miso, 0.72, -0.1, 0.22 * k, this.misoBase); this.rects.miso = rect(0.72, -0.06, 0.26, 0.11); } else delete this.rects.miso;
-    // board between rice and nori: sized so the pieces on it read at the same scale as the bins below
-    const bp = put(this.board, 0, -0.3, 0.47, this.boardBase); this.boardScale = bp.s;
-    this.rects.board = rect(0, -0.28, 0.5, 0.15);
-    put(this.rice, -0.74, -0.33, 0.25 * k, this.riceBase); this.rects.rice = rect(-0.74, -0.28, 0.25, 0.14);
-    put(this.nori, 0.74, -0.35, 0.24 * k, this.noriBase); this.rects.nori = rect(0.74, -0.31, 0.25, 0.12);
-    // ingredient bins: up to two centred rows of five
-    const nb = this.bins.length, perRow = nb > 5 ? Math.ceil(nb / 2) : nb;
+    // stations
+    const st = (obj, spec, base, hu) => { put(obj, spec[0], spec[1], spec[2], base); return rect(spec[0], spec[1] + 0.03, spec[2] + 0.02, hu); };
+    this.rects.tea = st(this.tea, L.tea, this.teaBase, 0.24);
+    if (this.miso.visible) this.rects.miso = st(this.miso, L.miso, this.misoBase, 0.24); else delete this.rects.miso;
+    const bp = put(this.board, L.board[0], L.board[1], L.board[2], this.boardBase); this.boardScale = bp.s;
+    this.rects.board = rect(L.board[0], L.board[1] + 0.02, L.board[2] + 0.03, L.board[2] * 0.62);
+    this.rects.rice = st(this.rice, L.rice, this.riceBase, 0.3);
+    this.rects.nori = st(this.nori, L.nori, this.noriBase, 0.26);
+    // ingredient boxes, centred rows
+    const nb = this.bins.length, B = L.bins(nb), perRow = Math.ceil(nb / B.rows.length);
     this.bins.forEach((b, i) => {
-      const row = Math.floor(i / perRow), col = i % perRow, inRow = row ? nb - perRow : perRow;
-      const bw = inRow > 4 ? 0.17 : inRow > 3 ? 0.2 : 0.25, gap = bw * 2 + 0.07; // bw is a fraction of the screen width, gap is in NDC
-      const nx = (col - (inRow - 1) / 2) * gap, ny = nb > 5 ? (row ? -0.84 : -0.6) : -0.66;
-      put(b.obj, nx, ny, bw, b.base);
-      b.nx = nx; b.ny = ny;
-      this.rects['bin' + i] = rect(nx, ny + 0.02, bw + 0.02, nb > 5 ? 0.12 : 0.17);
+      const row = Math.floor(i / perRow), col = i % perRow, inRow = row ? nb - perRow : Math.min(perRow, nb);
+      const xu = (col - (inRow - 1) / 2) * B.gap, ny = B.rows[row];
+      put(b.obj, xu, ny, B.size, b.base);
+      b.nx = N(xu); b.ny = ny;
+      this.rects['bin' + i] = rect(xu, ny + 0.02, B.size + 0.02, B.size * 0.78);
     });
     this.rects.trash = null;
-    const tr = this.$('.trash'); const tx = rect(0.62, -0.17, 0, 0); tr.style.transform = `translate(${tx.x}px, ${tx.y}px)`;
+    const tr = this.$('.trash'); const tx = rect(L.trash[0], L.trash[1], 0, 0); tr.style.transform = `translate(${tx.x}px, ${tx.y}px)`;
+    this.guideAt = L.guide ? rect(L.guide[0], L.guide[1], 0, 0) : null;
+    this.dom.classList.toggle('land', land);
+    this.dom.style.setProperty('--u', u + 'px');
     // reposition customers already in place
     this.customers?.forEach((c) => { if (c.slot != null && !c.leaving && !c.cust.walking) c.cust.group.position.set(this.slotX[c.slot], STEP, this.custZ); c.cust.group.scale.setScalar(c.cust.scale * this.custScale); });
     // dishes on the tray
@@ -299,7 +344,9 @@ export class Service {
     this.highlight();
   }
   updateHud(force) {
-    const money = this.$('.money b'); money.textContent = Math.floor(this.state.money);
+    // the money number rolls towards the real amount (coins in flight land first)
+    if (force || this.moneyShown == null) { this.moneyShown = this.moneyTarget = Math.floor(this.state.money); this.$('.money b').textContent = this.moneyShown; }
+    else if (!this.$('.flycoin')) this.moneyTarget = Math.floor(this.state.money);
     const p = clamp(this.time / DAY_SECONDS, 0, 1);
     const start = this.district.night ? 20 : 16, span = this.district.night ? 5 : 6;
     const hh = start + p * span, hhI = Math.floor(hh) % 24, mm = Math.floor((hh % 1) * 60 / 10) * 10;
@@ -317,6 +364,36 @@ export class Service {
     const b = this.$('.banner'); b.innerHTML = `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}`;
     b.classList.remove('hidden'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
     clearTimeout(this.bannerT); this.bannerT = setTimeout(() => b.classList.add('hidden'), dur * 1000);
+  }
+  // a puff of sparks at a point in the world, sized to the kitchen's scale
+  burst(at, n = 10, size = 1, color = null) {
+    let k = 0;
+    for (const p of this.sparks) {
+      if (p.visible) continue;
+      p.visible = true; p.position.copy(at); p.userData.life = 0; p.userData.max = 0.45 + Math.random() * 0.35;
+      const a = Math.random() * Math.PI * 2, up = 0.5 + Math.random() * 0.8, sp = (0.25 + Math.random() * 0.35) * size;
+      p.userData.v.set(Math.cos(a) * sp, up * size, Math.sin(a) * sp * 0.4); p.userData.s = (0.04 + Math.random() * 0.04) * size;
+      p.material.color.set(color || (Math.random() < 0.3 ? '#FFFFFF' : '#FFD45E'));
+      if (++k >= n) break;
+    }
+  }
+  // coins fly from where they were earned into the money pill, which then counts up
+  coinRain(x, y, n) {
+    const pill = this.$('.money'), r = pill.getBoundingClientRect(), tx = r.left + 18, ty = r.top + r.height / 2;
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i'); c.className = 'coin flycoin'; this.$('.floaters').appendChild(c);
+      const dx = (Math.random() - 0.5) * 60, dy = -20 - Math.random() * 40, d = 520 + i * 45;
+      const anim = c.animate([
+        { transform: `translate(${x}px, ${y}px) scale(.6)`, opacity: 0 },
+        { transform: `translate(${x + dx}px, ${y + dy}px) scale(1.15)`, opacity: 1, offset: 0.3 },
+        { transform: `translate(${tx}px, ${ty}px) scale(.8)`, opacity: 1 },
+      ], { duration: d, delay: i * 35, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'both' });
+      anim.onfinish = () => {
+        c.remove();
+        if (i === n - 1 || i % 3 === 0) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); this.audio.play('coin', { n: i }); this.game.vibrate(HAPTIC.coin); }
+        if (i === n - 1) this.moneyTarget = Math.floor(this.state.money);
+      };
+    }
   }
   floater(x, y, text, cls = '') {
     const f = document.createElement('div'); f.className = 'floater ' + cls; f.textContent = text;
@@ -353,7 +430,9 @@ export class Service {
   }
   placeGuide() {
     const g = this.$('.guide'); const r = this.rects?.board; if (!r) return;
-    g.style.transform = `translate(${r.x}px, ${(1 - 0.0) / 2 * this.h - 4}px)`;
+    // portrait: just under the pass; landscape: beside the ingredient boxes, where the counter is free
+    if (this.guideAt) { g.style.transform = `translate(${this.guideAt.x}px, ${this.guideAt.y}px) translateY(-50%)`; return; }
+    g.style.transform = `translate(${r.x}px, ${(1 - (this.passNy ?? 0)) / 2 * this.h + 10}px)`;
   }
   updateGuide() {
     const t = this.targetDish();
@@ -429,7 +508,8 @@ export class Service {
     this.state.take(id);
     this.items.push(id);
     this.audio.play(id === 'rice' ? 'rice' : id === 'nori' ? 'nori' : 'plop');
-    this.game.vibrate(8);
+    this.game.vibrate(HAPTIC.pick);
+    this.squash(id === 'rice' ? this.rice : id === 'nori' ? this.nori : this.bins.find((b) => b.id === id)?.obj);
     // the piece hops from its bin to the board
     const obj = piece(id); const from = this.screenToCounter(r.x, r.y);
     obj.position.copy(from); const s0 = this.boardScale * 0.8; obj.scale.setScalar(s0);
@@ -444,7 +524,7 @@ export class Service {
     const v = new THREE.Vector3(nx, ny, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
     const t = (CY + 0.05 - this.camera.position.y) / v.y; return this.camera.position.clone().addScaledVector(v, t);
   }
-  squash(obj) { if (!obj) return; const s = obj.scale.x; this.tween(0.25, (k) => { const q = 1 + Math.sin(k * Math.PI) * 0.12; obj.scale.set(s * q, s / q, s * q); }, () => obj.scale.setScalar(s)); }
+  squash(obj) { if (!obj) return; const s = (obj.userData.sq ??= obj.scale.x); this.tween(0.25, (k) => { const q = 1 + Math.sin(k * Math.PI) * 0.12; obj.scale.set(s * q, s / q, s * q); }, () => { obj.scale.setScalar(s); delete obj.userData.sq; }); }
 
   refreshBoard() {
     this.content.clear();
@@ -522,7 +602,7 @@ export class Service {
     if (this.stage !== 'rolled' && this.stage !== 'ready-slice') return;
     if (this.cuts === this.needCuts - 1 && this.trayFull()) return;
     this.cuts++;
-    this.audio.play('chop'); this.game.vibrate(12);
+    this.audio.play('chop'); this.game.vibrate(HAPTIC.chop);
     const x = -0.2 + (this.cuts / (this.needCuts + 1)) * 0.4;
     const kn = this.knife; kn.rotation.set(0, 0, 0);
     this.tween(0.16, (k) => { kn.position.set(x, 0.3 - Math.sin(k * Math.PI) * 0.22, 0); }, () => { kn.position.copy(this.knifeRest); kn.rotation.copy(this.knifeRot); });
@@ -539,7 +619,7 @@ export class Service {
     const from = this.board.localToWorld(new THREE.Vector3(0, 0.07, 0));
     this.content.clear(); this.items = []; this.log = null;
     this.addToTray(id, obj, from, this.boardScale * 1.4);
-    this.audio.play('ready');
+    this.audio.play('ready'); this.burst(from, 8, this.boardScale * 0.9); this.game.vibrate(HAPTIC.place);
     this.refreshBoard();
     if (this.tutorial) this.hint('Toca el plato para servirlo');
   }
@@ -646,6 +726,9 @@ export class Service {
     const p = c.cust.group.position.clone(); p.y = STEP + 1.2 * this.custScale; p.project(this.camera);
     const sx = (p.x + 1) / 2 * this.w, sy = (1 - p.y) / 2 * this.h;
     this.floater(sx, sy, `+${total}`, 'money');
+    this.coinRain(sx, sy + 20, Math.min(10, 3 + Math.round(total / 12)));
+    this.burst(c.cust.group.position.clone().setY(STEP + 1.0 * this.custScale), perfect ? 16 : 9, this.custScale * 1.6, perfect ? null : '#FFF3B0');
+    this.game.vibrate(this.combo >= 3 ? HAPTIC.combo : perfect ? HAPTIC.perfect : HAPTIC.success);
     if (tip > 0) setTimeout(() => this.floater(sx, sy + 30, `propina +${tip}`, 'tip'), 200);
     if (perfect) setTimeout(() => this.floater(sx, sy - 30, '¡Encantado!', 'love'), 350);
     if (c.vip) {
@@ -738,6 +821,17 @@ export class Service {
     }
     const T = (this.T = (this.T || 0) + dt);
     animateBackdrop(this.backdrop, T, dt);
+    for (const p of this.sparks) {
+      if (!p.visible) continue;
+      const u = p.userData; u.life += dt; if (u.life >= u.max) { p.visible = false; continue; }
+      u.v.y -= dt * 2.2 * (u.v.length() > 0 ? 1 : 0); p.position.addScaledVector(u.v, dt);
+      const k = u.life / u.max; p.scale.setScalar(u.s * (k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8)); p.material.opacity = 1 - k * 0.6;
+    }
+    if (this.moneyTarget != null && this.moneyShown !== this.moneyTarget) {
+      const d = this.moneyTarget - this.moneyShown; this.moneyShown += Math.sign(d) * Math.max(1, Math.ceil(Math.abs(d) * Math.min(1, dt * 7)));
+      if (Math.sign(this.moneyTarget - this.moneyShown) !== Math.sign(d)) this.moneyShown = this.moneyTarget;
+      this.$('.money b').textContent = this.moneyShown;
+    }
     // steam
     for (const p of this.steam) {
       const host = p.userData.host === 'rice' ? this.rice : this.miso;
@@ -784,7 +878,7 @@ export class Service {
         mood = f < 0.25 ? 'angry' : f < 0.5 ? 'sad' : 'idle';
         if (c.patEl) { c.patEl.style.width = (f * 100).toFixed(1) + '%'; c.patEl.className = f < 0.25 ? 'r' : f < 0.5 ? 'y' : ''; }
         if (c.patience <= 0) {
-          c.cust.setExpr('angry', 3); this.audio.play('angry'); this.game.vibrate(40);
+          c.cust.setExpr('angry', 3); this.audio.play('angry'); this.game.vibrate(HAPTIC.error);
           this.stats.lost++; this.state.d.rep = Math.max(0, this.state.d.rep - 2); this.stats.rep -= 2;
           if (this.combo >= 2) this.toast('Combo perdido');
           this.combo = 0; this.updateHud();
@@ -796,7 +890,10 @@ export class Service {
       c.cust.update(dt, mood);
       if (c.el && !c.leaving) {
         const hp = c.cust.group.position.clone(); hp.y = STEP + 1.38 * this.custScale; hp.project(this.camera);
-        c.el.style.transform = `translate(${((hp.x + 1) / 2 * this.w).toFixed(1)}px, ${((1 - hp.y) / 2 * this.h).toFixed(1)}px)`;
+        // never under the top bar: on short screens the bubble slides down over the head instead
+        if (!this.topY) this.topY = this.$('.svc-top').getBoundingClientRect().bottom;
+        const minY = this.topY + (c.el.offsetHeight || 70) + 8;
+        c.el.style.transform = `translate(${((hp.x + 1) / 2 * this.w).toFixed(1)}px, ${Math.max(minY, (1 - hp.y) / 2 * this.h).toFixed(1)}px)`;
       }
     }
     // the day ends when the last customer is gone

@@ -237,8 +237,8 @@ export class Interior {
   // The camera frames the room's width and slides along it with Kiri when the room is wider than the screen.
   updateCamera(kx, dt, snap, bottomCover = 0) {
     const cam = this.camera, tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-    const land = cam.aspect > 1, visW = land && bottomCover > 0 ? 1 - (bottomCover > 0.6 ? 0.6 : 0.5) : 1, visH = land ? 1 : 1 - bottomCover;
-    const wv = Math.min(this.L + 1.0, cam.aspect < 1 ? 3.2 : 5.4), dist = Math.max(5.5, (wv / 2) / (tanV * cam.aspect * visW), 1.7 / (tanV * visH));
+    const land = cam.aspect > 1, visW = land ? 1 - bottomCover : 1, visH = land ? 1 : 1 - bottomCover;
+    const wv = Math.min(this.L + 1.0, cam.aspect < 1 ? 3.2 : 5.4), dist = Math.max(5.5, (wv / 2) / (tanV * cam.aspect * visW), (land ? 2.15 : 1.7) / (tanV * visH));
     const span = Math.max(0, (this.L + 1.0 - wv) / 2);
     const tx = THREE.MathUtils.clamp(kx, -span, span);
     this.camX = snap || this.camX == null ? tx : THREE.MathUtils.lerp(this.camX, tx, Math.min(1, dt * 3));
@@ -255,9 +255,9 @@ export class Interior {
 }
 
 // A panel covers part of the screen (bottom in portrait, right side in landscape): shift the view so the
-// focused thing sits in the visible part. Keep the landscape widths in sync with .panel in style.css.
+// focused thing sits in the visible part. `cover` is the share of the height (portrait) or width (landscape).
 export function coverOffset(cam, w, h, cover) {
   if (!(cover > 0)) { cam.clearViewOffset(); return; }
-  if (w > h) cam.setViewOffset(w, h, w * (cover > 0.6 ? 0.6 : 0.5) * 0.5, 0, w, h);
+  if (w > h) cam.setViewOffset(w, h, w * cover * 0.5, 0, w, h);
   else cam.setViewOffset(w, h, 0, h * cover * 0.5, w, h);
 }

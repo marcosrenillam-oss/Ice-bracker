@@ -26,3 +26,19 @@ async function boot() {
   }
 }
 boot();
+
+// The PWA keeps itself fresh: look for a new version whenever the app comes back to the front, and once the new
+// service worker takes over, reload — straight away at home, or after the day's service if one is running.
+if ('serviceWorker' in navigator) {
+  let reloading = false, pending = false;
+  const reload = () => { if (reloading) return; reloading = true; location.reload(); };
+  const busy = () => { const m = window.__game?.mode; return m === 'service' || m === 'drive'; };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!navigator.serviceWorker.controller) return;
+    if (busy()) pending = true; else reload();
+  });
+  setInterval(() => { if (pending && !busy()) reload(); }, 2000);
+  const check = () => navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  setInterval(check, 30 * 60 * 1000);
+}

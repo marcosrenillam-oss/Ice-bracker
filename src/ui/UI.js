@@ -1,4 +1,5 @@
 // HTML interface: the home's top bar, ⋯ menu and panels, chats with neighbours, the drive HUD, the end-of-day summary, pause and toasts.
+import { HAPTIC } from '../engine/haptics.js';
 import './style.css';
 import { RECIPES, INGREDIENTS, DISTRICTS, UPGRADES, COSMETICS, COSMETIC_TABS, ROOM_CATS, TRUCK_TIERS, VIPS, VIP_GIFTS, districtById, WARDROBE, BUFFS, STORY, isFestivalDay } from '../game/data.js';
 
@@ -81,7 +82,7 @@ export class UI {
     setTimeout(() => this.$('.walktip').classList.add('gone'), 6000);
     if (this.state.d.tutorial && this.state.d.day === 1) setTimeout(() => this.intro(), 400);
   }
-  click() { this.game.audio.unlock(); this.game.audio.play('tap'); }
+  click() { this.game.audio.unlock(); this.game.audio.play('tap'); this.game.vibrate(HAPTIC.tap); }
   get home() { return this.game.home; }
 
   setMode(m) {
@@ -120,9 +121,12 @@ export class UI {
   // the 3D view behind the panel shows what you're editing
   applyFocus() {
     if (!this.home || !this.tab) return;
-    if (this.tab !== 'truck') { this.home.focus('free', 0.9); return; }
+    // how much of the screen the panel hides: its height in portrait, its width in landscape
+    const p = this.$('.panel'), land = this.game.w > this.game.h;
+    const cover = Math.min(0.92, land ? p.offsetWidth / this.game.w : p.offsetHeight / this.game.h);
+    if (this.tab !== 'truck') { this.home.focus('free', cover); return; }
     const s = this.subTab;
-    this.home.focus(s === 'room' ? 'room' : s === 'kiri' ? 'kiri' : s === 'upg' ? (this.home.where === 'in' ? 'room' : 'truck') : 'truck', 0.56);
+    this.home.focus(s === 'room' ? 'room' : s === 'kiri' ? 'kiri' : s === 'upg' ? (this.home.where === 'in' ? 'room' : 'truck') : 'truck', cover);
   }
   dropPreview() {
     if (!this.preview) return;
@@ -163,7 +167,9 @@ export class UI {
       text = `${who.lines[0]} Te doy un consejo para hoy: <b>${b.name}</b>. ${b.desc}.`;
       btns = `<button data-t="take" class="cta">Me lo apunto</button><button data-t="bye" class="cta ghost">Ahora no</button>`;
     } else text = who.lines[count % who.lines.length];
-    t.innerHTML = `<div class="who"><b>${who.name}</b><span>${who.job || 'Cliente habitual'}</span></div><p>${text}</p><div class="tbtns">${btns}</div>`;
+    // the line appears word by word, like it's being said
+    let wi = 0; const said = text.replace(/(<b>.*?<\/b>|[^\s<]+)/g, (m) => `<span class="w" style="animation-delay:${(wi++ * 32)}ms">${m}</span>`);
+    t.innerHTML = `<div class="who"><b>${who.name}</b><span>${who.job || 'Cliente habitual'}</span></div><p>${said}</p><div class="tbtns">${btns}</div>`;
     t.classList.remove('hidden');
     st.save();
     t.onclick = (e) => {
@@ -181,8 +187,12 @@ export class UI {
     const html = { route: () => this.routeHtml(), truck: () => this.truckHtml(), market: () => this.marketHtml(), book: () => this.bookHtml(), diary: () => this.diaryHtml() }[this.tab]();
     body.innerHTML = html;
     body.scrollTop = 0;
+    // cards drop in one after another the first time a tab is shown
+    body.classList.remove('fresh'); void body.offsetWidth; body.classList.add('fresh');
+    body.querySelectorAll('.grid, .rows, .rgrid').forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 14))));
+    clearTimeout(this.freshT); this.freshT = setTimeout(() => body.classList.remove('fresh'), 900);
   }
-  rerender() { const b = this.$('.panel .sheet-body'), s = b.scrollTop, seg = b.querySelector('.seg')?.scrollLeft; this.renderSheet(); b.scrollTop = s; const ns = b.querySelector('.seg'); if (ns && seg) ns.scrollLeft = seg; }
+  rerender() { const b = this.$('.panel .sheet-body'), s = b.scrollTop, seg = b.querySelector('.seg')?.scrollLeft; this.renderSheet(); b.classList.remove('fresh'); b.scrollTop = s; const ns = b.querySelector('.seg'); if (ns && seg) ns.scrollLeft = seg; }
 
   routeHtml() {
     const st = this.state, d = st.d;
@@ -320,11 +330,11 @@ export class UI {
       else { this.preview = { cat: 'w_' + cat, id }; const w = { ...st.d.wear, [cat]: id }; home.previewChef(w.hat, WARDROBE.apron.find((a) => a.id === w.apron).color); this.click(); }
       this.rerender(); return;
     }
-    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { home.dressChef(); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
+    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { home.dressChef(); home.celebrate(); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
     if (t.dataset.go) { this.click(); g.audio.unlock(); this.closePanel(); g.startDay(t.dataset.go); return; }
     if (t.dataset.sub) { this.click(); this.dropPreview(); this.subTab = t.dataset.sub; this.rerender(); this.applyFocus(); return; }
     if (t.dataset.room) { this.click(); this.dropPreview(); this.roomTab = t.dataset.room; this.rerender(); return; }
-    if (t.dataset.tier) { if (st.buyTier(+t.dataset.tier)) { g.truck.apply(st.look()); home.interior.refresh(); g.audio.play('win'); this.toast(`¡Estrenas ${TRUCK_TIERS[st.d.tier].name}!`); } this.rerender(); return; }
+    if (t.dataset.tier) { if (st.buyTier(+t.dataset.tier)) { g.truck.apply(st.look()); home.placeTruck(); home.interior.refresh(); home.celebrate(); g.audio.play('win'); this.toast(`¡Estrenas ${TRUCK_TIERS[st.d.tier].name}!`); } this.rerender(); return; }
     if (t.dataset.cos) {
       const cat = t.dataset.cat, id = t.dataset.cos, room = ['wall', 'floor', 'decor'].includes(cat);
       if (st.owns(cat, id)) { st.equip(cat, id); this.preview = null; g.audio.play('plop'); }
@@ -333,11 +343,11 @@ export class UI {
       if (room || cat === 'paint' || cat === 'trim') home.interior.refresh(this.preview ? { [cat]: id } : {});
       this.rerender(); return;
     }
-    if (t.classList.contains('buycos')) { const p = this.preview; if (p && st.buyCosmetic(p.cat, p.id)) { this.preview = null; g.truck.apply(st.look()); home.interior.refresh(); g.audio.play('buy'); this.toast('¡Estrenado!'); } this.rerender(); return; }
+    if (t.classList.contains('buycos')) { const p = this.preview; if (p && st.buyCosmetic(p.cat, p.id)) { this.preview = null; g.truck.apply(st.look()); home.interior.refresh(); home.celebrate(); g.audio.play('buy'); this.toast('¡Estrenado!'); } this.rerender(); return; }
     if (t.dataset.upg) { if (st.upgrade(t.dataset.upg)) { g.audio.play('buy'); this.toast(`${UPGRADES[t.dataset.upg].name} mejorado`); home.interior.refresh(); } this.rerender(); return; }
     if (t.dataset.buy) { const n = st.buy(t.dataset.buy, +t.dataset.q); if (n) g.audio.play('cash'); else g.audio.play('error'); this.rerender(); return; }
     if (t.classList.contains('restock')) { const n = st.restockAll(); if (n) { g.audio.play('cash'); this.toast(`Compradas ${n} piezas`); } this.rerender(); return; }
-    if (t.dataset.learn) { if (st.learn(t.dataset.learn)) { g.audio.play('goal'); this.toast(`Nueva receta: ${RECIPES[t.dataset.learn].name}`); home.interior.refresh(); } this.rerender(); return; }
+    if (t.dataset.learn) { if (st.learn(t.dataset.learn)) { g.audio.play('goal'); this.toast(`Nueva receta: ${RECIPES[t.dataset.learn].name}`); home.interior.refresh(); home.celebrate(); } this.rerender(); return; }
     if (t.classList.contains('settingsbtn')) { this.click(); this.settings(); }
   }
 

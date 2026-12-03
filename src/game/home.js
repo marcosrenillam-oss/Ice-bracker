@@ -324,6 +324,11 @@ export class Home {
     else this.view = this.where;
     this.snap = true;
   }
+  // something was bought: the truck hops, Kiri cheers, a ring of sparkles
+  celebrate() {
+    this.hop = 0.6; this.kiri.cheer();
+    this.game.vibrate([12, 40, 22]);
+  }
   dressChef() { const w = this.game.state.d.wear; this.kiri.dress(w.hat, WARDROBE.apron.find((a) => a.id === w.apron)?.color); }
   previewChef(hat, apron) { this.kiri.dress(hat, apron); this.kiri.cheer(); }
 
@@ -346,6 +351,11 @@ export class Home {
     this.marker.material.opacity = Math.max(0, this.marker.material.opacity - dt * 1.6); this.marker.scale.multiplyScalar(1 + dt * 0.8);
     if (this.water) this.water.position.y = 0.36 + Math.sin(this.t * 2) * 0.01;
     this.truck.update(dt, 0);
+    if (this.hop > 0) { // purchase hop: squash, jump, settle
+      this.hop = Math.max(0, this.hop - dt); const k = 1 - this.hop / 0.6, j = Math.sin(Math.min(1, k * 1.6) * Math.PI);
+      this.truck.group.position.y = j * 0.35; this.truck.group.scale.set(1 + (1 - j) * Math.sin(k * Math.PI) * 0.05, 1 - (1 - j) * Math.sin(k * Math.PI) * 0.05 + j * 0.04, 1);
+      if (this.hop === 0) { this.truck.group.position.y = 0; this.truck.group.scale.set(1, 1, 1); }
+    }
     animateBackdrop(this.scene, this.t, dt);
     if (this.view === 'out') {
       this.updateCamera(dt);
@@ -398,7 +408,7 @@ export class Home {
     const cam = this.camera, tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), asp = cam.aspect;
     let tgt, dist, dir;
     // a panel hides part of the screen: frame the subject inside what's left
-    const land = asp > 1, visW = land && this.cover > 0 ? 1 - (this.cover > 0.6 ? 0.6 : 0.5) : 1, visH = !land ? 1 - this.cover : 1;
+    const land = asp > 1, visW = land ? 1 - this.cover : 1, visH = !land ? 1 - this.cover : 1;
     const fit = (wv, hv) => Math.max((wv / 2) / (tanV * asp * visW), (hv / 2) / (tanV * visH));
     if (this.focusMode === 'truck') {
       const t = this.truck;

@@ -18,7 +18,7 @@ export default defineConfig({
         scope: './',
         display: 'fullscreen',
         display_override: ['fullscreen', 'standalone'],
-        orientation: 'portrait',
+        orientation: 'any',
         background_color: '#1E3B34',
         theme_color: '#1E3B34',
         icons: [

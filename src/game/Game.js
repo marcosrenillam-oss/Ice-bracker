@@ -17,6 +17,7 @@ import { Drive } from './drive.js';
 import { Service } from './service.js';
 import { loadPets } from './customer.js';
 import { loadAssets } from './assets.js';
+import { haptic } from '../engine/haptics.js';
 
 export class Game {
   constructor(canvas) {
@@ -112,6 +113,7 @@ export class Game {
     this.renderer.shadowMap.enabled = q !== 'low';
     this.bloomOn = q !== 'low';
     for (const s of [this.garage, this.drive, this.service]) s?.layout(w, h);
+    if (this.ui?.tab) requestAnimationFrame(() => this.ui.applyFocus()); // the panel changed shape: reframe
   }
 
   renderScene(scene, camera) {
@@ -130,7 +132,7 @@ export class Game {
     this.ui?.update(dt);
   }
 
-  vibrate(ms) { if (this.settings.vibrate && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* not supported */ } }
+  vibrate(ms) { if (this.settings.vibrate) haptic(ms); }
   setSettings(s) {
     Object.assign(this.settings, s); saveSettings(this.settings); this.audio.setVolumes(this.settings);
     if (s.quality) this.resize(this.w, this.h);
@@ -174,7 +176,7 @@ export class Game {
     this.driveResult = res;
     this.ui.fade(() => {
       this.setMode('service');
-      this.bloom.strength = d.night ? 0.7 : 0.4;
+      this.bloom.strength = d.night ? 0.6 : 0.2;
       this.service.start(d.id);
     });
   }
