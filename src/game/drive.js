@@ -4,27 +4,21 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mat } from './food.js';
 import { groundTex } from './tex.js';
+import { model } from './assets.js';
 import { Env, tree, bush, building, lampPost, palm, bamboo, stoneLantern, crate, cloud, seed, srand, umbrella, jpHouse, yatai, utilityPole } from './world.js';
 import { INGREDIENTS } from './data.js';
 
 const LANES = [-2, 0, 2];
 const M = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o; };
 
-function car(color) {
-  const g = new THREE.Group();
-  g.add(M(new RoundedBoxGeometry(1.5, 0.7, 2.6, 4, 0.25), mat(color, { roughness: 0.4 }), 0, 0.6, 0));
-  g.add(M(new RoundedBoxGeometry(1.3, 0.55, 1.4, 4, 0.22), mat('#BFE3F2', { roughness: 0.1, metalness: 0.2 }), 0, 1.1, 0.1));
-  for (const [x, z] of [[-0.7, 0.8], [0.7, 0.8], [-0.7, -0.8], [0.7, -0.8]]) { const w = M(new THREE.CylinderGeometry(0.28, 0.28, 0.2, 16), mat('#2A2C30'), x, 0.28, z); w.rotation.z = Math.PI / 2; g.add(w); }
-  for (const x of [-0.45, 0.45]) g.add(M(new THREE.SphereGeometry(0.1, 8, 6), mat('#E8455B', { emissive: '#801020' }), x, 0.7, 1.3));
+// traffic and cones: Kenney car-kit models
+const CARS = ['sedan', 'taxi', 'van', 'suv', 'hatchback-sports', 'delivery'];
+function car() {
+  const g = model('cars/' + CARS[Math.floor(Math.random() * CARS.length)], null, 1);
+  g.children[0].position.y = 0.3;
   return g;
 }
-function cone() {
-  const g = new THREE.Group();
-  g.add(M(new THREE.ConeGeometry(0.28, 0.7, 16), mat('#FF7A2F', { roughness: 0.5 }), 0, 0.35, 0));
-  const band = M(new THREE.CylinderGeometry(0.17, 0.2, 0.1, 16), mat('#FFF9F0'), 0, 0.38, 0); g.add(band);
-  g.add(M(new RoundedBoxGeometry(0.7, 0.06, 0.7, 2, 0.02), mat('#FF7A2F'), 0, 0.03, 0));
-  return g;
-}
+function cone() { return model('cars/cone', null, 1.15); }
 function coin() {
   const g = new THREE.Group();
   const c = M(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 24), new THREE.MeshStandardMaterial({ color: '#F2C14E', emissive: '#A87400', emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.25 }), 0, 0.8, 0);
@@ -107,7 +101,7 @@ export class Drive {
     if (r < 0.45) { kind = 'coin'; for (let i = 0; i < 3; i++) { const c = coin(); c.position.set(LANES[lane], 0, z - i * 2.2); c.userData.kind = 'coin'; this.items.add(c); } return; }
     if (r < 0.6) { kind = 'crate'; o = fishCrate(); }
     else if (r < 0.82) { kind = 'cone'; o = cone(); }
-    else { kind = 'car'; o = car(['#8FC6FF', '#FFD98A', '#FFB3C7', '#B5D65A', '#F4F1E8'][Math.floor(Math.random() * 5)]); o.rotation.y = Math.PI; o.userData.v = 4; }
+    else { kind = 'car'; o = car(); o.rotation.y = Math.PI; o.userData.v = 4; }
     o.position.set(LANES[lane], 0, z); o.userData.kind = kind; this.items.add(o);
     // keep a free lane next to every obstacle
     if (kind === 'cone' && Math.random() < 0.4) { const o2 = cone(); o2.position.set(LANES[(lane + 1) % 3], 0, z); o2.userData.kind = 'cone'; this.items.add(o2); }

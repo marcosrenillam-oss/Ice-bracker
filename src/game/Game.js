@@ -15,6 +15,8 @@ import { dish, piece } from './food.js';
 import { Garage } from './garage.js';
 import { Drive } from './drive.js';
 import { Service } from './service.js';
+import { loadPets } from './customer.js';
+import { loadAssets } from './assets.js';
 
 export class Game {
   constructor(canvas) {
@@ -42,7 +44,9 @@ export class Game {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     await this.frame();
-    progress(0.3, 'Lavando el arroz…');
+    progress(0.2, 'Llamando a los clientes…');
+    await Promise.all([loadPets((k) => progress(0.2 + k * 0.1, 'Llamando a los clientes…')), loadAssets()]);
+    progress(0.35, 'Lavando el arroz…');
     this.truck = new Truck(); this.truck.apply(this.state.d.equip);
     this.garage = new Garage(this); this.garage.scene.environment = this.envMap; this.garage.scene.environmentIntensity = 0.35; this.garage.env.envBase = 0.35; this.garage.env.k = -1;
     await this.frame();

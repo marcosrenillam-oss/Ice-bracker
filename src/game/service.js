@@ -236,8 +236,8 @@ export class Service {
     const dWant = Math.max(dS + 0.9, 1.2 / tanH);
     this.custZ = cam.position.z - dWant / fwdZ;
     const halfC = dWant * tanH;
-    this.slotX = [-0.66 * halfC, 0, 0.66 * halfC];
-    this.custScale = clamp(halfC / 1.2, 0.85, 1.1);
+    this.slotX = [-0.64 * halfC, 0, 0.64 * halfC];
+    this.custScale = clamp(halfC / 1.55, 0.7, 0.92);
     this.offX = halfC + 1.2;
     this.env.frame(new THREE.Vector3(0, CY, sillZ - 1), 6);
     if (this.rival) { this.rival.group.position.set(-halfC * 1.7 - 2.2, STEP, this.custZ - 4.5); this.rival.group.rotation.set(0, 0.5, 0); }
@@ -596,7 +596,7 @@ export class Service {
     if (!this.active || this.paused || this.closing || this.danceCd > 0) { if (this.danceCd > 0 || this.closing) this.audio.play('error'); return; }
     this.danceCd = this.danceMax; this.stats.dances++;
     this.audio.play('dance'); this.game.vibrate([20, 40, 20]);
-    for (const c of this.customers) if (c.arrived && !c.leaving) { c.patience = Math.min(c.maxP, c.patience + c.maxP * 0.3); c.cust.cheer(); c.cust.setExpr('happy', 1.5); }
+    for (const c of this.customers) if (c.arrived && !c.leaving) { c.patience = Math.min(c.maxP, c.patience + c.maxP * 0.3); c.cust.dance(1.6); }
     this.spawnT = Math.min(this.spawnT, 0.8);
     this.banner('¡A bailar!', 'Los clientes se animan', 1.4);
     // the whole counter bobs to the beat
@@ -663,7 +663,12 @@ export class Service {
     const st = this.state, d = this.district;
     let vip = null;
     if (this.vipToday && this.time > DAY_SECONDS * 0.25 && !this.vipShown) { vip = this.vipToday; this.vipShown = true; }
-    const cust = vip ? new Customer({ species: vip.species, fur: vip.fur, outfit: vip.outfit, hat: vip.hat, scale: 1.02 }) : new Customer({ species: d.species[Math.floor(Math.random() * d.species.length)] });
+    // vary the crowd: prefer a species nobody at the counter (or the last one served) already is
+    const busy = new Set(this.customers.filter((c) => !c.leaving).map((c) => c.cust.species).concat(this.lastSpecies || []));
+    const fresh = d.species.filter((s) => !busy.has(s));
+    const pool = fresh.length ? fresh : d.species;
+    const cust = vip ? new Customer({ species: vip.species, outfit: vip.outfit, hat: vip.hat, scale: 1.02 }) : new Customer({ species: pool[Math.floor(Math.random() * pool.length)] });
+    this.lastSpecies = cust.species;
     const known = st.d.recipes;
     const pickDish = () => {
       const pool = [];

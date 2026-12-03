@@ -27,7 +27,7 @@ export class Garage {
     const sl = stringLights(7, this.lamps); sl.position.set(-1, 2.6, 3.6); this.scene.add(sl);
     // Kiri, the chef, waits beside the hatch
     const w = game.state.d.wear;
-    this.chef = new Customer({ species: 'redpanda', hat: w.hat, outfit: WARDROBE.apron.find((a) => a.id === w.apron)?.color || '#2B4C7E', unique: true, scale: 1.15 });
+    this.chef = new Customer({ model: 'fox', hat: w.hat, outfit: WARDROBE.apron.find((a) => a.id === w.apron)?.color || '#2B4C7E', unique: true, apron: true, scale: 1.05 });
     this.chef.group.position.set(0.15, 0, -1.95); this.chef.faceYaw = Math.PI - 0.2; this.chef.group.rotation.y = this.chef.faceYaw;
     this.scene.add(this.chef.group); this.waveT = 2;
     this.yaw = -0.55; this.yawV = 0; this.t = 0; this.focus = 0;
@@ -62,7 +62,8 @@ export class Garage {
     this.camera.setViewOffset(this.w, this.h, 0, off, this.w, this.h);
     this.env.frame(new THREE.Vector3(0, 0, -1), 8);
     this.truck.update(dt, 0);
-    this.waveT -= dt; if (this.waveT < 0) { this.chef.cheer(); this.chef.setExpr('happy', 1.2); this.waveT = 6 + Math.random() * 5; }
+    this.waveT -= dt; if (this.waveT < 0) { if (Math.random() < 0.35) this.chef.dance(2); else this.chef.cheer(); this.waveT = 6 + Math.random() * 5; }
+    const cp = this.chef.group.position; this.chef.faceYaw = Math.atan2(this.camera.position.x - cp.x, this.camera.position.z - cp.z); // Kiri keeps an eye on you
     this.chef.update(dt, 'idle');
     animateBackdrop(this.bd, this.t, dt);
     this.game.renderScene(this.scene, this.camera);

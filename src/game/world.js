@@ -1,5 +1,6 @@
 // Lighting with a time-of-day cycle, plus prop factories and backdrops for every district.
 import * as THREE from 'three';
+import { model } from './assets.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mat } from './food.js';
 import { groundTex, windowsTex, neonTex, awningTex, signTex, radialTex } from './tex.js';
@@ -63,25 +64,20 @@ export class Env {
 const rb = (w, h, d, r, s = 3) => G(`rb${w}${h}${d}${r}${s}`, () => new RoundedBoxGeometry(w, h, d, s, r));
 const blob = (r, detail = 1) => G('ico' + r + detail, () => new THREE.IcosahedronGeometry(r, detail));
 
+// Trees and bushes are Kenney nature-kit models, recoloured per district (sakura, maple, park green).
+const LEAVES = { sakura: ['#FFB7CB', '#FFC9D7', '#FF9FB8', '#FFD1DD'], maple: ['#F29B4B', '#E8743B', '#F2C14E'], green: ['#7DBE5A', '#93CC69', '#5FA33A'] };
 export function tree(kind = 'sakura') {
-  const g = new THREE.Group();
-  const trunkM = mat('#7A5236', { roughness: 0.9 });
-  const h = 1.4 + srand() * 0.8;
-  const trunk = M(G('trunk', () => new THREE.CylinderGeometry(0.1, 0.17, 1, 8)), trunkM, 0, h / 2, 0); trunk.scale.y = h; trunk.rotation.z = (srand() - 0.5) * 0.15; g.add(trunk);
-  const cols = kind === 'sakura' ? ['#FFB7CB', '#FFC9D7', '#FF9FB8', '#FFDDE6'] : kind === 'maple' ? ['#F29B4B', '#E8743B', '#F2C14E'] : ['#7DBE5A', '#93CC69', '#5FA33A'];
-  const n = 5 + Math.floor(srand() * 3);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2, r = i === 0 ? 0 : 0.55 + srand() * 0.25;
-    const c = M(blob(0.55 + srand() * 0.25), mat(cols[i % cols.length], { roughness: 0.85, flatShading: true }), Math.cos(a) * r, h + 0.35 + srand() * 0.45 + (i === 0 ? 0.35 : 0), Math.sin(a) * r);
-    c.rotation.set(srand() * 3, srand() * 3, 0); g.add(c);
-  }
+  const names = kind === 'sakura' ? ['tree_default', 'tree_fat', 'tree_detailed', 'tree_oak'] : kind === 'maple' ? ['tree_oak', 'tree_detailed', 'tree_default'] : ['tree_default', 'tree_fat', 'tree_oak', 'tree_simple'];
+  const pal = LEAVES[kind] || LEAVES.green;
+  const g = model('nature/' + names[Math.floor(srand() * names.length)], { leafsGreen: pal[Math.floor(srand() * pal.length)], woodBark: '#8A5A3C' }, 1.7 + srand() * 0.5);
+  g.children[0].rotation.y = srand() * Math.PI * 2;
   g.userData.sway = srand() * 6;
   return g;
 }
 export function bush(color = '#6DB34E') {
-  const g = new THREE.Group();
-  for (let i = 0; i < 3; i++) g.add(M(blob(0.28 + srand() * 0.12), mat(color, { roughness: 0.9, flatShading: true }), (i - 1) * 0.3, 0.22, srand() * 0.1));
-  if (srand() < 0.5) for (let i = 0; i < 4; i++) g.add(M(G('flw', () => new THREE.SphereGeometry(0.05, 6, 4)), mat(['#FFF9F0', '#FFB3C7', '#F2C14E'][i % 3]), (srand() - 0.5) * 0.8, 0.4 + srand() * 0.1, 0.2));
+  const g = model('nature/' + (srand() < 0.5 ? 'plant_bushLarge' : 'plant_bushDetailed'), { grass: color, leafsGreen: color }, 2.6 + srand() * 0.6);
+  g.children[0].rotation.y = srand() * Math.PI * 2;
+  if (srand() < 0.6) for (let i = 0; i < 2; i++) { const f = model('nature/' + ['flower_redA', 'flower_yellowA', 'flower_purpleA'][Math.floor(srand() * 3)], null, 1.6); f.position.set((srand() - 0.5) * 0.9, 0, 0.35 + srand() * 0.2); g.add(f); }
   return g;
 }
 export function bench() {
@@ -141,16 +137,8 @@ export function boat(color = '#E8455B') {
   return g;
 }
 export function palm() {
-  const g = new THREE.Group(), trunkM = mat('#A57A4E', { roughness: 0.9 });
-  const n = 7, lean = (srand() - 0.5) * 0.5;
-  let x = 0, y = 0;
-  for (let i = 0; i < n; i++) { const s = M(G('palmseg', () => new THREE.CylinderGeometry(0.11, 0.14, 0.42, 8)), trunkM, x, y + 0.21, 0); s.rotation.z = -lean * (i / n); g.add(s); x += Math.sin(lean * (i / n)) * 0.42; y += 0.4; }
-  const leafM = mat('#4FA33A', { roughness: 0.8, side: THREE.DoubleSide, flatShading: true });
-  for (let i = 0; i < 7; i++) {
-    const leaf = M(G('leaf', () => { const ge = new THREE.ConeGeometry(0.22, 1.5, 4, 1); ge.translate(0, 0.75, 0); ge.scale(1, 1, 0.25); return ge; }), leafM, x, y, 0);
-    leaf.rotation.set(0, (i / 7) * Math.PI * 2, 1.15 + srand() * 0.3, 'YXZ'); g.add(leaf);
-  }
-  for (let i = 0; i < 3; i++) g.add(M(G('coco', () => new THREE.SphereGeometry(0.1, 8, 6)), mat('#6B4A2A'), x + Math.cos(i * 2) * 0.12, y - 0.1, Math.sin(i * 2) * 0.12));
+  const g = model('nature/' + (srand() < 0.5 ? 'tree_palmTall' : 'tree_palmBend'), { leafsGreen: '#4FA33A', woodBark: '#A57A4E' }, 2.3 + srand() * 0.5);
+  g.children[0].rotation.y = srand() * Math.PI * 2;
   return g;
 }
 export function umbrella(a = '#E8455B', b = '#FFF9F0') {

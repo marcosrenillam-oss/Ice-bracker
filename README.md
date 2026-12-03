@@ -1,6 +1,6 @@
 # Wasabi Wagon
 
-Un juego acogedor de gestión de un food truck de sushi, en 3D, para el móvil en vertical. La abuela Hana te deja su vieja furgoneta y su libreta de recetas; con Kiri, el panda rojo cocinero, recorres los pueblos de la costa, cocinas a mano y ahorras para abrir el Restaurante Hana.
+Un juego acogedor de gestión de un food truck de sushi, en 3D, para el móvil en vertical. La abuela Hana te deja su vieja furgoneta y su libreta de recetas; con Kiri, el zorro cocinero, recorres los pueblos de la costa, cocinas a mano y ahorras para abrir el Restaurante Hana.
 
 ## Cómo se juega
 
@@ -29,3 +29,8 @@ npm run icons    # regenera los iconos de public/icons (usa Playwright)
 
 Hecho con Three.js y Vite. Es una PWA a pantalla completa: en iOS, «Añadir a pantalla de inicio».
 El progreso se guarda en el navegador (localStorage).
+
+## Créditos
+
+Los personajes (Cube Pets), los árboles y plantas (Nature Kit) y los coches del camino (Car Kit) son de
+[Kenney](https://kenney.nl), con licencia CC0. Están en `public/models/`, cada kit con su `LICENSE.txt`.

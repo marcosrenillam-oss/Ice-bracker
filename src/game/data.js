@@ -53,22 +53,22 @@ export function isPartialOf(items, recipeId) {
 
 export const DISTRICTS = [
   { id: 'parque', name: 'Parque Sakura', rep: 0, fuel: 0, tip: 1, rate: 1, drive: 14, theme: 'sakura',
-    blurb: 'Paseantes tranquilos bajo los cerezos. Pedidos sencillos.', species: ['cat', 'bear', 'rabbit', 'panda'],
+    blurb: 'Paseantes tranquilos bajo los cerezos. Pedidos sencillos.', species: ['cat', 'bear', 'rabbit', 'panda', 'dog', 'deer', 'bird'],
     fav: ['onigiri', 'nigiri_salmon', 'maki_cucumber', 'tea', 'nigiri_tamago', 'miso'] },
   { id: 'puerto', name: 'Puerto Kaigan', rep: 15, fuel: 12, tip: 1.25, rate: 1.05, drive: 17, theme: 'harbor',
-    blurb: 'Marineros con hambre de pescado. Aman el atún y el sashimi.', species: ['penguin', 'cat', 'bear', 'fox'],
+    blurb: 'Marineros con hambre de pescado. Aman el atún y el sashimi.', species: ['penguin', 'cat', 'bear', 'fox', 'pig', 'big'],
     fav: ['nigiri_tuna', 'sashimi', 'maki_salmon', 'miso', 'nigiri_ebi', 'unagi'] },
   { id: 'campus', name: 'Campus Bambú', rep: 35, fuel: 10, tip: 0.95, rate: 1.4, drive: 16, theme: 'campus',
-    blurb: 'Estudiantes con prisa: muchos clientes, propinas justas.', species: ['rabbit', 'panda', 'fox', 'cat'],
+    blurb: 'Estudiantes con prisa: muchos clientes, propinas justas.', species: ['rabbit', 'panda', 'fox', 'cat', 'monkey', 'dog', 'deer'],
     fav: ['onigiri', 'maki_cucumber', 'maki_salmon', 'california', 'temaki', 'tea'] },
   { id: 'playa', name: 'Playa Coral', rep: 65, fuel: 18, tip: 1.35, rate: 1.15, drive: 20, theme: 'beach',
-    blurb: 'Surfistas al atardecer. Temakis, gunkan y bebidas frías.', species: ['fox', 'penguin', 'rabbit', 'bear'],
+    blurb: 'Surfistas al atardecer. Temakis, gunkan y bebidas frías.', species: ['fox', 'penguin', 'rabbit', 'bear', 'monkey', 'bird', 'bigcat'],
     fav: ['temaki', 'gunkan', 'california', 'tea', 'ebi_roll', 'nigiri_ebi'] },
   { id: 'festival', name: 'Festival de Faroles', rep: 15, fuel: 15, tip: 1.5, rate: 1.5, drive: 15, theme: 'festival', night: true, festival: true,
-    blurb: 'Noche de festival junto al mar. Un camión rival compite por la clientela: véndele más que él.', species: ['cat', 'rabbit', 'fox', 'panda', 'bear', 'penguin'],
+    blurb: 'Noche de festival junto al mar. Un camión rival compite por la clientela: véndele más que él.', species: ['cat', 'rabbit', 'fox', 'panda', 'bear', 'penguin', 'pig', 'bigcat', 'big', 'dog'],
     fav: ['onigiri', 'nigiri_salmon', 'maki_salmon', 'tea', 'temaki', 'california', 'miso'] },
   { id: 'neon', name: 'Barrio Neón', rep: 110, fuel: 25, tip: 1.7, rate: 1.2, drive: 22, theme: 'neon', night: true,
-    blurb: 'Noche de letreros y clientes exigentes que pagan muy bien.', species: ['cat', 'fox', 'panda', 'penguin'],
+    blurb: 'Noche de letreros y clientes exigentes que pagan muy bien.', species: ['cat', 'fox', 'panda', 'penguin', 'bigcat', 'monkey'],
     fav: ['dragon', 'philly', 'unagi', 'gunkan', 'sashimi', 'ebi_roll'] },
 ];
 export const isFestivalDay = (day) => day >= 3 && day % 4 === 3;
@@ -130,13 +130,19 @@ export const COSMETIC_TABS = [
 ];
 
 export const SPECIES = {
-  cat:     { name: 'gato',     fur: ['#F2A65A', '#E9E2D6', '#4A4A52', '#C98B5B'], ears: 'cat', tail: true },
-  bear:    { name: 'oso',      fur: ['#A0714F', '#7B5640', '#D9B48F'], ears: 'round' },
-  rabbit:  { name: 'conejo',   fur: ['#F6F1EA', '#E8D5C4', '#C9B2A6'], ears: 'long' },
-  panda:   { name: 'panda',    fur: ['#F7F5F0'], ears: 'panda' },
-  penguin: { name: 'pingüino', fur: ['#2E3A4F', '#3B4B66'], ears: 'none', beak: true },
-  fox:     { name: 'zorro',    fur: ['#F08A3C', '#E06F2A', '#F3B27A'], ears: 'fox', tail: true },
-  redpanda: { name: 'panda rojo', fur: ['#C8552B'], ears: 'round', tail: true },
+  cat:      { name: 'gato',     models: ['cat'] },
+  bear:     { name: 'oso',      models: ['polar', 'koala', 'beaver'] },
+  rabbit:   { name: 'conejo',   models: ['bunny'] },
+  panda:    { name: 'panda',    models: ['panda'] },
+  penguin:  { name: 'pingüino', models: ['penguin'] },
+  fox:      { name: 'zorro',    models: ['fox'] },
+  dog:      { name: 'perro',    models: ['dog'] },
+  pig:      { name: 'cerdito',  models: ['pig', 'hog'] },
+  monkey:   { name: 'mono',     models: ['monkey'] },
+  bird:     { name: 'pájaro',   models: ['chick', 'parrot'] },
+  deer:     { name: 'ciervo',   models: ['deer'] },
+  bigcat:   { name: 'felino',   models: ['tiger', 'lion'] },
+  big:      { name: 'grandote', models: ['elephant', 'giraffe', 'cow'] },
 };
 export const OUTFITS = ['#E8455B', '#3A7CA5', '#5FA33A', '#F2C14E', '#8E6CCF', '#FF8FA3', '#2F3437', '#F4F1E8', '#FF9A3C'];
 export const HATS = ['none', 'none', 'none', 'cap', 'beanie', 'flower', 'bow', 'glasses', 'headband'];
@@ -169,7 +175,7 @@ export const GOAL_POOL = [
 
 export const DAY_SECONDS = 150;
 
-// Chef wardrobe (worn by Kiri, the red panda who inherited the truck)
+// Chef wardrobe (worn by Kiri, the fox who inherited the truck)
 export const WARDROBE = {
   hat: [
     { id: 'band', name: 'Hachimaki', cost: 0 },
