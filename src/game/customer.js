@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { SPECIES, OUTFITS, HATS } from './data.js';
 import { mat } from './food.js';
+import { buildCostume, animateCostume } from './costumes.js';
 
 export const PET_MODELS = ['beaver', 'bunny', 'cat', 'chick', 'cow', 'deer', 'dog', 'elephant', 'fox', 'giraffe', 'hog', 'koala', 'lion', 'monkey', 'panda', 'parrot', 'penguin', 'pig', 'polar', 'tiger'];
 const MODELS = {};
@@ -43,6 +44,7 @@ export class Customer {
     this.outfit = opts.outfit || pick(OUTFITS);
     this.hat = opts.hat || pick(HATS);
     this.apron = !!opts.apron;
+    this.costume = opts.costume || 'none'; this.costAnim = [];
 
     this.group = new THREE.Group();
     this.root = new THREE.Group(); this.group.add(this.root);
@@ -77,14 +79,20 @@ export class Customer {
   }
 
   // re-dress: used by the chef when the player changes hat or apron
-  dress(hat, outfit) {
+  dress(hat, outfit, costume = this.costume) {
     if (outfit) this.outM.color.set(outfit);
-    this.hat = hat; this.dressUp();
+    this.hat = hat; this.costume = costume || 'none'; this.dressUp();
   }
   dressUp() {
-    const W = this.wear; W.clear();
+    this.wear.clear();
+    // accessories are laid out on a nominal 0.92 cube; stretch them onto the real 1.26-wide body (see costumes.js)
+    const W = new THREE.Group(); W.scale.set(1.26 / 0.92, 1.18 / 1.02, 1.26 / 0.92); W.position.z = -0.24 * 1.26 / 0.92;
     const { w, d, top, bot, front, cx, cz } = this.cube;
     const ht = top - bot;
+    // a costume replaces the hat, scarf and apron
+    this.costAnim = this.costume !== 'none' ? buildCostume(this.costume, this.wear) : [];
+    if (this.costume !== 'none') return;
+    this.wear.add(W);
     // scarf around the bottom of the cube, or Kiri's apron
     const scarf = M(G(`scarf${w.toFixed(2)}${d.toFixed(2)}`, () => new RoundedBoxGeometry(w * 1.04, ht * 0.13, d * 1.04, 2, 0.03)), this.outM, cx, bot + ht * 0.1, cz);
     W.add(scarf);
@@ -95,10 +103,9 @@ export class Customer {
     } else {
       const knot = M(G('knot', () => new THREE.SphereGeometry(0.07, 10, 8)), this.outM, cx + w * 0.3, bot + ht * 0.08, front + 0.04); knot.scale.set(1.2, 0.8, 0.6); W.add(knot);
     }
-    this.addHat(this.hat, { w, d, top, front, cx, cz, ht });
+    this.addHat(W, this.hat, { w, d, top, front, cx, cz, ht });
   }
-  addHat(h, { w, d, top, front, cx, cz, ht }) {
-    const W = this.wear;
+  addHat(W, h, { w, d, top, front, cx, cz, ht }) {
     const accent = mat(pick(['#FFF9F0', '#2F3437', '#F2C14E', '#E8455B', '#3A7CA5']), { roughness: 0.6 });
     const white = mat('#FFFFFF', { roughness: 0.85 });
     if (h === 'cap') {
@@ -169,6 +176,7 @@ export class Customer {
     if (mood !== this.mood) { this.mood = mood; }
     const tempo = mood === 'angry' ? 1.8 : mood === 'sad' ? 0.6 : 1;
     this.mixer.update(dt * tempo);
+    if (this.costAnim.length) animateCostume(this.costAnim, this.t, this.walking);
     this.hop = Math.max(0, this.hop - dt * 2.5);
     this.root.position.y = Math.sin((1 - this.hop) * Math.PI) * this.hop * 0.25;
     this.root.rotation.z = mood === 'angry' && !this.walking ? Math.sin(this.t * 30) * 0.025 : 0;

@@ -18,6 +18,7 @@ const SKY = {
   sunset: { top: '#6F78D8', mid: '#F6A49C', bot: '#FFD39A', sun: '#FFB27A', sunI: 2.0, hemiS: '#B7A6F0', hemiG: '#8A6A5A', hemiI: 0.95, fog: '#E8B9A8' },
   night:  { top: '#151A42', mid: '#33306A', bot: '#6E4A86', sun: '#8DA2FF', sunI: 0.55, hemiS: '#5A62B8', hemiG: '#2E2440', hemiI: 0.6, fog: '#3A3466' },
 };
+const UP = new THREE.Vector3(0, 1, 0);
 const lerpC = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 
 export class Env {
@@ -36,10 +37,16 @@ export class Env {
     scene.fog = new THREE.Fog('#CFE6EE', 18, 60);
     this.k = -1; this.setTime(0);
   }
-  // Frame the shadow camera around a point
+  // Frame the shadow camera around a point. The centre moves in whole shadow-map texels (in the light's own
+  // axes) so shadows don't shimmer while the camera follows someone around.
   frame(center, size = 10, dir = new THREE.Vector3(-0.5, 1, 0.6)) {
+    dir = dir.clone().normalize();
+    const texel = (2 * size) / this.sun.shadow.mapSize.x;
+    const x = new THREE.Vector3().crossVectors(UP, dir).normalize(), y = new THREE.Vector3().crossVectors(dir, x);
+    const cx = Math.round(center.dot(x) / texel) * texel, cy = Math.round(center.dot(y) / texel) * texel;
+    center = x.multiplyScalar(cx).addScaledVector(y, cy).addScaledVector(dir, center.dot(dir));
     this.sun.target.position.copy(center);
-    this.sun.position.copy(center).addScaledVector(dir.normalize(), 20);
+    this.sun.position.copy(center).addScaledVector(dir, 20);
     const c = this.sun.shadow.camera; c.left = -size; c.right = size; c.top = size; c.bottom = -size; c.near = 1; c.far = 50; c.updateProjectionMatrix();
   }
   // k: 0 afternoon, 0.5 sunset, 1 night

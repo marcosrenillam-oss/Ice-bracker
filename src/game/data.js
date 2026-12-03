@@ -253,6 +253,24 @@ export const DAY_SECONDS = 150;
 
 // Chef wardrobe (worn by Kiri, the fox who inherited the truck)
 export const WARDROBE = {
+  costume: [
+    { id: 'none', name: 'Sin disfraz', cost: 0 },
+    { id: 'pirata', name: 'Pirata', cost: 120 },
+    { id: 'ninja', name: 'Ninja', cost: 140 },
+    { id: 'abeja', name: 'Abeja', cost: 140 },
+    { id: 'vaquero', name: 'Vaquero', cost: 150 },
+    { id: 'bombero', name: 'Bombero', cost: 150 },
+    { id: 'fantasma', name: 'Fantasma', cost: 160 },
+    { id: 'mago', name: 'Mago', cost: 170 },
+    { id: 'heroe', name: 'Superhéroe', cost: 180 },
+    { id: 'vikingo', name: 'Vikingo', cost: 180 },
+    { id: 'samurai', name: 'Samurái', cost: 200 },
+    { id: 'dino', name: 'Dinosaurio', cost: 200 },
+    { id: 'astronauta', name: 'Astronauta', cost: 220 },
+    { id: 'unicornio', name: 'Unicornio', cost: 220 },
+    { id: 'rey', name: 'Rey', cost: 250 },
+    { id: 'nigiri', name: 'Nigiri gigante', cost: 300 },
+  ],
   hat: [
     { id: 'band', name: 'Hachimaki', cost: 0 },
     { id: 'chef', name: 'Gorro de chef', cost: 90 },

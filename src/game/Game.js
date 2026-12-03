@@ -41,7 +41,7 @@ export class Game {
     this.composer = new EffectComposer(r);
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.45, 0.93);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.45, 1.02);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     await this.frame();
@@ -210,7 +210,7 @@ export class Game {
     c.addEventListener('pointermove', (e) => {
       if (!start || e.pointerId !== start.id) return;
       const dx = e.clientX - start.lx, dy = e.clientY - start.ly; start.vx = dx; start.lx = e.clientX; start.ly = e.clientY;
-      if (this.mode === 'garage' && (start.dragging || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10)) { start.dragging = true; this.home.drag(dx, dy); }
+      if (this.mode === 'garage' && (start.dragging || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10)) { if (!start.dragging) { start.dragging = true; this.home.dragStart(start.x, start.y); } this.home.drag(dx, dy, e.clientX, e.clientY); }
       // a swipe on the board fires as soon as it is long enough, so cutting feels immediate
       if (this.mode === 'service' && !start.fired) {
         const ddx = e.clientX - start.x, ddy = e.clientY - start.y;
@@ -236,9 +236,16 @@ export class Game {
       }
     };
     c.addEventListener('pointerup', end);
-    c.addEventListener('pointercancel', (e) => { if (start && e.pointerId === start.id) start = null; });
+    c.addEventListener('pointercancel', (e) => { if (start && e.pointerId === start.id) { start = null; if (this.mode === 'garage') this.home.release(); } });
+    // keyboard on a laptop: arrows / WASD walk Kiri around at home
+    this.keys = {};
+    const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' };
     addEventListener('keydown', (e) => {
+      if (e.target?.closest?.('input, textarea')) return;
       if (this.mode === 'drive') { if (e.key === 'ArrowLeft') this.drive.steer(-1); if (e.key === 'ArrowRight') this.drive.steer(1); }
+      if (KEYS[e.key]) { this.keys[KEYS[e.key]] = true; if (this.mode === 'garage' && e.key.startsWith('Arrow')) e.preventDefault(); }
     });
+    addEventListener('keyup', (e) => { if (KEYS[e.key]) this.keys[KEYS[e.key]] = false; });
+    addEventListener('blur', () => { this.keys = {}; });
   }
 }

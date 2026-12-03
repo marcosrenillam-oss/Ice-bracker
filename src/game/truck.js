@@ -19,6 +19,7 @@ export class Truck {
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#FFF9F0', roughness: 0.5 });
     this.awnMat = new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide });
     this.rimMat = new THREE.MeshStandardMaterial({ color: '#F4F1E8', roughness: 0.3, metalness: 0.3 });
+    this.roofMat = new THREE.MeshStandardMaterial({ color: '#F1EADC', roughness: 0.85 });
     this.signMat = new THREE.MeshStandardMaterial({ roughness: 0.5 });
     this.decalMat = new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
     this.lanternMat = new THREE.MeshStandardMaterial({ color: '#E8455B', emissive: '#FF6A3D', emissiveIntensity: 0.2, roughness: 0.6 });
@@ -46,7 +47,9 @@ export class Truck {
     this.body.add(M(rb(boxL, boxH, W, 0.22, 5), this.paint, boxX, bot + boxH / 2, 0));
     this.body.add(M(rb(cabL, 1.45, W - 0.08, 0.3, 5), this.paint, cabX, 1.33, 0));
     this.body.add(M(rb(L - 0.14, 0.16, W + 0.04, 0.07), this.trimMat, 0.02, 0.92, 0)); // belt line
-    this.body.add(M(rb(boxL - 0.1, 0.08, W + 0.03, 0.04), this.trimMat, boxX, top - 0.04, 0)); // roof edge
+    // roof cap: sits clearly above the body's top face (coplanar faces flickered) and is matte so the sun
+    // doesn't push it into the bloom
+    this.body.add(M(rb(boxL - 0.1, 0.08, W + 0.03, 0.04), this.roofMat, boxX, top - 0.025, 0));
     // cab: windshield, side windows, headlights, grille, bumpers, mirrors
     const fx = L / 2;
     const ws = M(rb(0.08, 0.62, W - 0.36, 0.04), glass, fx - 0.04, 1.62, 0); ws.rotation.z = -0.12; this.body.add(ws);

@@ -40,7 +40,7 @@ export class Home {
     this.view = 'out'; this.where = 'out';
     this.buildWorld();
     const w = game.state.d.wear;
-    this.kiri = new Customer({ model: 'fox', hat: w.hat, outfit: WARDROBE.apron.find((a) => a.id === w.apron)?.color || '#2B4C7E', unique: true, apron: true, scale: CH });
+    this.kiri = new Customer({ model: 'fox', hat: w.hat, costume: w.costume, outfit: WARDROBE.apron.find((a) => a.id === w.apron)?.color || '#2B4C7E', unique: true, apron: true, scale: CH });
     this.kiri.group.position.set(TRUCK_AT.x + 0.2, 0, TRUCK_AT.z + 2.2);
     this.scene.add(this.kiri.group);
     this.interior = new Interior(game);
@@ -49,8 +49,29 @@ export class Home {
     this.marker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24), new THREE.MeshBasicMaterial({ color: '#FFF9F0', transparent: true, opacity: 0, depthWrite: false }));
     this.marker.rotation.x = -Math.PI / 2; this.marker.position.y = 0.03; this.scene.add(this.marker);
     this.ray = new THREE.Raycaster();
+    this.buildPedestal();
+    this.buildJoystick();
     this.buildLabels();
     this.active = false;
+  }
+
+  // The dressing pedestal: while the wardrobe is open Kiri steps up onto it and turns slowly, close to camera.
+  buildPedestal() {
+    const p = (this.pedestal = new THREE.Group());
+    const add = (geo, m, y) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.castShadow = true; o.receiveShadow = true; p.add(o); return o; };
+    add(new THREE.CylinderGeometry(0.62, 0.7, 0.16, 32), mat('#2B4C7E', { roughness: 0.6 }), 0.08);
+    add(new THREE.CylinderGeometry(0.58, 0.6, 0.08, 32), mat('#FFF9F0', { roughness: 0.7 }), 0.2);
+    add(new THREE.TorusGeometry(0.59, 0.025, 8, 40), mat('#F2C14E', { metalness: 0.5, roughness: 0.3 }), 0.24).rotation.x = Math.PI / 2;
+    this.pedGlow = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.05, 40), new THREE.MeshBasicMaterial({ color: '#FFE7A0', transparent: true, opacity: 0, depthWrite: false }));
+    this.pedGlow.rotation.x = -Math.PI / 2; this.pedGlow.position.y = 0.02; p.add(this.pedGlow);
+    p.visible = false; this.dressK = 0; this.spin = 0; this.spinHold = 0; this.twirl = 0;
+  }
+  // The floating joystick: appears under your finger when you press and drag, gone when you let go.
+  buildJoystick() {
+    const el = (this.joyEl = document.createElement('div'));
+    el.className = 'joy'; el.innerHTML = '<i></i>';
+    document.getElementById('ui')?.appendChild(el);
+    this.joy = null;
   }
 
   // ---------------- the neighbourhood ----------------
@@ -238,14 +259,33 @@ export class Home {
   layout(w, h) { this.w = w; this.h = h; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.interior.layout(w, h); }
 
   // ---------------- input ----------------
-  drag(dx, dy) {
-    if (this.view === 'out' && this.focusMode === 'truck') { this.orbit = THREE.MathUtils.clamp(this.orbit - dx * 0.008, -1.4, 1.4); return; }
-    if (this.view !== 'out' || this.cover > 0) return;
-    const k = this.dist / this.h * 1.1;
-    this.pan.x -= dx * k; this.pan.z -= dy * k * 1.3;
-    this.pan.clampLength(0, 9);
+  // a press that turned into a drag: spin the truck or Kiri while customising, otherwise a joystick
+  dragStart(x, y) {
+    if (this.focusMode === 'kiri' || (this.view === 'out' && this.focusMode === 'truck') || this.cover > 0) return;
+    const R = this.joyR();
+    this.joy = { x0: x, y0: y, vx: 0, vy: 0, m: 0 };
+    Object.assign(this.joyEl.style, { left: x + 'px', top: y + 'px' }); this.joyEl.style.setProperty('--r', R + 'px');
+    this.joyEl.classList.add('on'); this.joyEl.firstChild.style.transform = '';
+    this.game.vibrate(6);
   }
-  release() {}
+  joyR() { return 46 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1); }
+  drag(dx, dy, x, y) {
+    if (this.focusMode === 'kiri') { this.spin += dx * 0.012; this.spinHold = 2; return; }
+    if (this.view === 'out' && this.focusMode === 'truck') { this.orbit = THREE.MathUtils.clamp(this.orbit - dx * 0.008, -1.4, 1.4); return; }
+    const j = this.joy; if (!j) return;
+    const R = this.joyR();
+    let ox = x - j.x0, oy = y - j.y0, len = Math.hypot(ox, oy);
+    // dragged far past the rim: the base follows the finger
+    if (len > R * 1.5) { const k = (len - R * 1.5) / len; j.x0 += ox * k; j.y0 += oy * k; ox = x - j.x0; oy = y - j.y0; len = Math.hypot(ox, oy); Object.assign(this.joyEl.style, { left: j.x0 + 'px', top: j.y0 + 'px' }); }
+    const m = Math.min(1, len / R), kx = len ? ox / len : 0, ky = len ? oy / len : 0;
+    j.vx = kx; j.vy = ky; j.m = m < 0.18 ? 0 : (m - 0.18) / 0.82;
+    this.joyEl.firstChild.style.transform = `translate(${kx * m * R}px, ${ky * m * R}px)`;
+  }
+  release() {
+    if (!this.joy) return;
+    this.joy = null; this.joyEl.classList.remove('on');
+    if (this.steering) { this.steering = false; this.kiri.play('idle'); }
+  }
   tap(x, y) {
     if (this.cover > 0) return;
     const cam = this.view === 'out' ? this.camera : this.interior.camera;
@@ -318,6 +358,15 @@ export class Home {
   }
   // What the camera looks at while a panel is open: the truck, Kiri, the kitchen, or Kiri wherever she is.
   focus(mode, cover = 0) {
+    if (mode === 'kiri' && this.focusMode !== 'kiri') {
+      this.walk = null; this.walkingTo = null; this.release(); this.kiri.play('idle');
+      this.spin = 0; this.spinHold = 1.2;
+      const p = this.kiri.group.position;
+      if (this.where === 'in') { const b = this.interior.bounds; p.set((b.x0 + b.x1) / 2, 0, this.interior.D * 0.12); } // the middle of the kitchen, clear of the walls
+      this.pedestal.position.set(p.x, 0, p.z);
+      this.pedestal.scale.setScalar(this.kiri.group.scale.x / CH);
+      this.kiri.group.parent?.add(this.pedestal); this.pedestal.visible = true;
+    }
     this.focusMode = mode; this.cover = cover; this.orbit = 0;
     if (mode === 'room') { this.interior.refresh(); this.view = 'in'; }
     else if (mode === 'truck') this.view = 'out';
@@ -329,8 +378,18 @@ export class Home {
     this.hop = 0.6; this.kiri.cheer();
     this.game.vibrate([12, 40, 22]);
   }
-  dressChef() { const w = this.game.state.d.wear; this.kiri.dress(w.hat, WARDROBE.apron.find((a) => a.id === w.apron)?.color); }
-  previewChef(hat, apron) { this.kiri.dress(hat, apron); this.kiri.cheer(); }
+  // Kiri's size in the current outfit (the camera frames it while dressing)
+  measureKiri() {
+    const g = this.kiri.group, r = this.kiri.root.rotation.y, y = g.position.y;
+    this.kiri.root.rotation.y = 0; g.position.y = 0.24 * (g.scale.x / CH); g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(this.kiri.pet), sz = b.getSize(new THREE.Vector3());
+    this.kiri.root.rotation.y = r; g.position.y = y;
+    return (this.kiriFit = { top: b.max.y, w: Math.max(sz.x, sz.z) });
+  }
+  dressChef() { const w = this.game.state.d.wear; this.kiri.dress(w.hat, WARDROBE.apron.find((a) => a.id === w.apron)?.color, w.costume); this.kiriFit = null; }
+  // trying something on: a quick twirl and a hop so you see it land
+  previewChef(hat, apron, costume) { this.kiri.dress(hat, apron, costume); this.kiriFit = null; this.kiri.cheer(); this.twirl = 0.7; this.spin = 0; this.spinHold = 2.5; }
+  twirlChef() { this.kiri.cheer(); this.twirl = 0.7; this.spin = 0; this.spinHold = 2.5; }
 
   // ---------------- frame ----------------
   update(dt) {
@@ -340,6 +399,7 @@ export class Home {
     this.moveKiri(dt);
     const k = this.kiri;
     k.update(dt, 'idle');
+    this.updateDressing(dt);
     // neighbours wander near their spot, and stop to chat
     for (const n of [...this.npcs, ...this.visitors]) {
       if (!n.talking && !n.cust.walking) {
@@ -363,7 +423,8 @@ export class Home {
       this.game.renderScene(this.scene, this.camera);
     } else {
       this.interior.update(dt, this.t);
-      this.interior.updateCamera(this.where === 'in' ? k.group.position.x : 0, dt, this.snap, this.cover);
+      if (this.focusMode === 'kiri' && this.where === 'in') this.updateCamera(dt, this.interior.camera);
+      else this.interior.updateCamera(this.where === 'in' ? k.group.position.x : 0, dt, this.snap, this.cover);
       this.snap = false;
       this.game.bloom.strength = 0.06; // the bright little kitchen washes out with more
       this.game.renderScene(this.interior.scene, this.interior.camera);
@@ -371,7 +432,68 @@ export class Home {
     this.updateLabels();
   }
 
+  // the pedestal rises, Kiri steps up and turns; when the wardrobe closes it all sinks away
+  updateDressing(dt) {
+    const on = this.focusMode === 'kiri', k = this.kiri, ped = this.pedestal;
+    this.dressK = THREE.MathUtils.clamp(this.dressK + (on ? dt : -dt) * 3.2, 0, 1);
+    if (!ped.visible) return;
+    const e = this.dressK, back = 1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2); // ease out with a little overshoot
+    const s = k.group.scale.x / CH;
+    ped.scale.set(s, s * Math.max(0.001, back), s);
+    k.group.position.y = 0.24 * s * Math.max(0, back);
+    this.pedGlow.material.opacity = 0.35 + Math.sin(this.t * 3) * 0.12;
+    if (on) {
+      if (this.spinHold > 0) this.spinHold -= dt; else this.spin += dt * 0.55;
+      k.faceYaw = this.spin;
+    }
+    // nobody stands between the camera and the pedestal
+    const cam = this.view === 'out' ? this.camera.position : null, kp = k.group.position;
+    for (const n of [...this.npcs, ...this.visitors]) {
+      let hide = false;
+      if (on && cam) {
+        const np = n.cust.group.position, ab = kp.clone().sub(cam).setY(0), ap = np.clone().sub(cam).setY(0);
+        const t = THREE.MathUtils.clamp(ap.dot(ab) / ab.lengthSq(), 0, 1);
+        hide = t > 0 && ap.distanceTo(ab.multiplyScalar(t)) < 1.3 && np.distanceTo(kp) > 0.3;
+      }
+      n.cust.group.visible = !hide;
+    }
+    if (this.twirl > 0) {
+      this.twirl = Math.max(0, this.twirl - dt); const t = 1 - this.twirl / 0.7;
+      k.root.rotation.y = (1 - Math.pow(1 - t, 3)) * Math.PI * 2;
+      if (this.twirl === 0) k.root.rotation.y = 0;
+    }
+    if (!on && e === 0) { ped.visible = false; ped.parent?.remove(ped); k.group.position.y = 0; }
+  }
+
+  // joystick or keyboard: walk in the direction pushed, relative to the camera
+  steer(dt) {
+    const k = this.kiri, keys = this.game.keys || {};
+    let vx = 0, vy = 0, m = 0;
+    if (this.joy && this.joy.m > 0) { vx = this.joy.vx; vy = this.joy.vy; m = this.joy.m; }
+    else if (this.cover === 0 && !this.game.ui?.tab) {
+      vx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0); vy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+      const l = Math.hypot(vx, vy); if (l) { vx /= l; vy /= l; m = 1; }
+    }
+    if (!m || this.focusMode === 'kiri') {
+      if (this.steering && !this.joy) { this.steering = false; k.play('idle'); }
+      return false;
+    }
+    const cam = this.view === 'out' ? this.camera : this.interior.camera;
+    const f = cam.getWorldDirection(new THREE.Vector3()); f.y = 0; f.normalize();
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    const d = r.multiplyScalar(vx).addScaledVector(f, -vy).normalize();
+    this.walk = null; this.walkingTo = null;
+    const p = k.group.position;
+    p.addScaledVector(d, WALK * (0.35 + 0.75 * m) * dt);
+    this.collide(p);
+    k.faceYaw = Math.atan2(d.x, d.z);
+    if (!this.steering || k.current !== k.actions.walk) { this.steering = true; k.play('walk'); }
+    this.pan.set(0, 0, 0);
+    return true;
+  }
+
   moveKiri(dt) {
+    if (this.steer(dt)) return;
     const k = this.kiri, w = this.walk;
     if (!w) return;
     const p = k.group.position, d = w.target.clone().sub(p); d.y = 0;
@@ -404,8 +526,8 @@ export class Home {
     }
   }
 
-  updateCamera(dt) {
-    const cam = this.camera, tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), asp = cam.aspect;
+  updateCamera(dt, cam = this.camera) {
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), asp = cam.aspect;
     let tgt, dist, dir;
     // a panel hides part of the screen: frame the subject inside what's left
     const land = asp > 1, visW = land ? 1 - this.cover : 1, visH = !land ? 1 - this.cover : 1;
@@ -416,9 +538,12 @@ export class Home {
       tgt = new THREE.Vector3(TRUCK_AT.x, 1.4, TRUCK_AT.z);
       dir = new THREE.Vector3(Math.sin(this.orbit - 0.35), 0.42, Math.cos(this.orbit - 0.35)).normalize();
     } else if (this.focusMode === 'kiri') {
-      dist = Math.max(4, fit(1.8, 2.4));
-      tgt = this.kiri.group.position.clone().add(new THREE.Vector3(0, 0.6, 0));
-      dir = new THREE.Vector3(0.2, 0.35, 1).normalize();
+      // close up on the pedestal: Kiri in her outfit plus the pedestal fill the free part of the screen
+      const s = this.kiri.group.scale.x / CH, f = this.kiriFit || this.measureKiri();
+      const hv = f.top + 0.06 * s, wv = Math.max(f.w * 1.5, 1.5 * s);
+      dist = fit(wv, hv * 1.42);
+      tgt = this.kiri.group.position.clone().setY(hv / 2);
+      dir = new THREE.Vector3(0, 0.26, 1).normalize();
     } else {
       // free roaming: follow Kiri from above, framing about 8 m across in portrait
       dist = THREE.MathUtils.clamp(4 / (tanV * asp), 13, 24);
@@ -434,6 +559,6 @@ export class Home {
     cam.position.copy(this.camPos); cam.lookAt(this.camTgt);
     coverOffset(cam, this.w, this.h, this.cover);
     this.snap = false;
-    this.env.frame(this.camTgt.clone().setY(0), 14);
+    if (cam === this.camera) this.env.frame(this.camTgt.clone().setY(0), 14);
   }
 }

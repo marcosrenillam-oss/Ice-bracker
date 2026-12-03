@@ -476,3 +476,25 @@ i.coin { display: inline-block; width: 1em; height: 1em; border-radius: 50%; bac
 @media (prefers-reduced-motion: reduce) {
   .menu:not(.hidden) button, .sheet-body.fresh .grid > *, .sheet-body.fresh .rows > *, .sheet-body.fresh .rgrid > *, .talk p .w, .plabel.tip, .pill.money.bump { animation: none; opacity: 1; }
 }
+
+/* ---------- wardrobe ---------- */
+.wseg { margin: 8px 0 2px; background: var(--rice); border: 2px solid var(--rice-3); }
+.wseg button.on { background: var(--maguro); }
+.wgrid .cos { padding-top: 4px; }
+.cos .thumb { display: block; width: 100%; max-width: 104px; aspect-ratio: 1; margin-bottom: 2px; border-radius: 12px;
+  background: radial-gradient(circle at 50% 62%, #fff 0 38%, var(--rice-2) 70%); opacity: .35; transition: opacity .25s, transform .25s; }
+.cos .thumb.in { opacity: 1; }
+.cos .thumb:not(.in) { animation: thumbWait 1s ease-in-out infinite alternate; }
+@keyframes thumbWait { to { opacity: .6; } }
+.cos.eq .thumb, .cos.prev .thumb { transform: scale(1.04); }
+.cos .sw.apronsw, .cos .sw.nocos { width: 64px; height: 64px; margin: 18px 0 20px; }
+.cos .sw.nocos { display: grid; place-items: center; background: var(--rice-2); color: var(--muted); }
+.cos .sw.nocos .ic { width: 28px; height: 28px; }
+
+/* ---------- floating joystick ---------- */
+.joy { --r: 46px; position: absolute; left: 0; top: 0; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1);
+  border-radius: 50%; background: rgba(255, 249, 240, .32); border: 3px solid rgba(30, 59, 52, .55); box-shadow: 0 0 0 6px rgba(255, 249, 240, .18), inset 0 2px 8px rgba(30, 59, 52, .18);
+  pointer-events: none; opacity: 0; transform: scale(.5); transition: opacity .12s, transform .16s cubic-bezier(.3, 1.4, .5, 1); z-index: 1; }
+.joy.on { opacity: 1; transform: scale(1); }
+.joy i { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%; background: var(--rice); border: 3px solid var(--nori); box-shadow: 0 3px 0 var(--nori); }
+@media (prefers-reduced-motion: reduce) { .joy { transition: none; } }

@@ -12,7 +12,7 @@ function fresh() {
     equip: Object.fromEntries(Object.entries(COSMETICS).map(([k, v]) => [k, v[0].id])),
     tier: 0, signText: 'Wasabi Wagon', talked: {},
     vip: {}, goals: null, buff: null, buffDay: 0, deal: null, dealDay: 0, festivals: 0,
-    wardrobe: { hat: ['band'], apron: ['indigo'] }, wear: { hat: 'band', apron: 'indigo' },
+    wardrobe: { hat: ['band'], apron: ['indigo'], costume: ['none'] }, wear: { hat: 'band', apron: 'indigo', costume: 'none' },
     stats: { served: 0, earned: 0, bestCombo: 0, days: 0 },
   };
 }
@@ -22,6 +22,7 @@ export class State {
     const s = loadSave();
     this.d = s ? { ...fresh(), ...s, stats: { ...fresh().stats, ...(s.stats || {}) } } : fresh();
     if (!this.d.wardrobe) { this.d.wardrobe = fresh().wardrobe; this.d.wear = fresh().wear; }
+    if (!this.d.wardrobe.costume) { this.d.wardrobe.costume = ['none']; this.d.wear.costume = 'none'; }
     // older saves: add the new cosmetic categories with their free items
     const f = fresh();
     for (const k of Object.keys(COSMETICS)) {
@@ -132,9 +133,9 @@ export class State {
   buyWear(cat, id) {
     const it = WARDROBE[cat].find((x) => x.id === id);
     if (!it || this.ownsWear(cat, id) || this.d.money < it.cost) return false;
-    this.d.money -= it.cost; this.d.wardrobe[cat].push(id); this.d.wear[cat] = id; this.save(); return true;
+    this.d.money -= it.cost; this.d.wardrobe[cat].push(id); this.d.wear[cat] = id; if (cat !== 'costume') this.d.wear.costume = 'none'; this.save(); return true;
   }
-  wear(cat, id) { if (!this.ownsWear(cat, id)) return false; this.d.wear[cat] = id; this.save(); return true; }
+  wear(cat, id) { if (!this.ownsWear(cat, id)) return false; this.d.wear[cat] = id; if (cat !== 'costume') this.d.wear.costume = 'none'; this.save(); return true; }
 
   storyStep() { let i = 0; STORY.forEach((s, k) => { if (this.d.rep >= s.rep && this.d.money >= s.money) i = k; }); return Math.max(i, this.d.storyMax || 0); }
   // reputation "level": every district unlock and a few steps in between

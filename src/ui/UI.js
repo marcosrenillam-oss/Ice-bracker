@@ -1,4 +1,5 @@
 // HTML interface: the home's top bar, ⋯ menu and panels, chats with neighbours, the drive HUD, the end-of-day summary, pause and toasts.
+import { thumb } from '../game/thumbs.js';
 import { HAPTIC } from '../engine/haptics.js';
 import './style.css';
 import { RECIPES, INGREDIENTS, DISTRICTS, UPGRADES, COSMETICS, COSMETIC_TABS, ROOM_CATS, TRUCK_TIERS, VIPS, VIP_GIFTS, districtById, WARDROBE, BUFFS, STORY, isFestivalDay } from '../game/data.js';
@@ -52,7 +53,7 @@ export class UI {
           <button class="pill icon more" aria-label="Menú" aria-expanded="false" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/></svg></button>
         </header>
         <nav class="menu hidden" role="menu">${MENU.map(([k, n, ic]) => `<button role="menuitem" data-open="${k}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>
-        <div class="walktip">Toca para caminar o hablar</div>
+        <div class="walktip">Toca para ir o desliza para moverte</div>
         <section class="panel hidden" aria-modal="true" role="dialog"><header class="phead"><h1></h1><button class="pclose" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></header><div class="sheet-body"></div></section>
         <div class="talk hidden"></div>
         <div class="choice hidden"></div>
@@ -230,15 +231,27 @@ export class UI {
     const st = this.state, sub = this.subTab;
     const seg = `<div class="seg scroll">${COSMETIC_TABS.map((t) => `<button data-sub="${t.id}" class="${sub === t.id ? 'on' : ''}">${t.name}</button>`).join('')}</div>`;
     if (sub === 'kiri') {
-      const part = (cat) => WARDROBE[cat].map((it) => {
-        const own = st.ownsWear(cat, it.id), eq = st.d.wear[cat] === it.id, prev = this.preview?.cat === 'w_' + cat && this.preview.id === it.id;
-        const sw = cat === 'apron' ? `<i class="sw" style="background:${it.color}"></i>` : `<i class="sw hat hat-${it.id}"></i>`;
-        return `<button class="cos ${eq ? 'eq' : ''} ${prev ? 'prev' : ''}" data-wear="${cat}:${it.id}">${sw}<b>${it.name}</b><span>${eq ? 'Puesto' : own ? 'Tuyo' : `${coin}${it.cost}`}</span></button>`;
+      const wc = this.wearCat || 'costume';
+      const cats = [['costume', 'Disfraces'], ['hat', 'Sombreros'], ['apron', 'Delantales']];
+      const wseg = `<div class="seg wseg">${cats.map(([id, n]) => `<button data-wcat="${id}" class="${wc === id ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+      const cur = st.d.wear;
+      const items = WARDROBE[wc].map((it) => {
+        const own = st.ownsWear(wc, it.id), eq = cur[wc] === it.id && (wc === 'costume' || cur.costume === 'none'), prev = this.preview?.cat === 'w_' + wc && this.preview.id === it.id;
+        let pic;
+        if (wc === 'apron') pic = `<i class="sw apronsw" style="background:${it.color}"></i>`;
+        else {
+          const apronC = WARDROBE.apron.find((a) => a.id === cur.apron)?.color || '#2B4C7E';
+          const key = wc === 'costume' && it.id === 'none' ? `costume:none:${cur.hat}:${cur.apron}` : `${wc}:${it.id}`;
+          const look = wc === 'costume' ? { hat: cur.hat, apron: apronC, costume: it.id } : { hat: it.id, apron: '#2B4C7E', costume: 'none' };
+          const src = thumb(key, look);
+          pic = `<img class="thumb ${src ? 'in' : ''}" data-thumb="${key}" alt="" ${src ? `src="${src}"` : ''}>`;
+        }
+        return `<button class="cos ${eq ? 'eq' : ''} ${prev ? 'prev' : ''}" data-wear="${wc}:${it.id}">${pic}<b>${it.name}</b><span>${eq ? 'Puesto' : own ? 'Tuyo' : `${coin}${it.cost}`}</span></button>`;
       }).join('');
       const pv = this.preview && this.preview.cat?.startsWith('w_') ? WARDROBE[this.preview.cat.slice(2)].find((x) => x.id === this.preview.id) : null;
       const foot = pv && !st.ownsWear(this.preview.cat.slice(2), pv.id) ? `<button class="cta buywear" ${st.money < pv.cost ? 'disabled' : ''}>Comprar ${pv.name} <small>${coin}${pv.cost}</small></button>`
-        : `<p class="note">Kiri es quien cocina. Viste a tu chef como más te guste: los clientes lo notan.</p>`;
-      return `${seg}${foot}<h2>Sombrero</h2><div class="grid">${part('hat')}</div><h2>Delantal</h2><div class="grid">${part('apron')}</div>`;
+        : `<p class="note">${wc === 'costume' ? 'Toca un disfraz para probártelo. Arrastra sobre Kiri para darle la vuelta.' : 'Con un disfraz puesto no se ven el sombrero ni el delantal.'}</p>`;
+      return `${seg}${wseg}${foot}<div class="grid wgrid">${items}</div>`;
     }
     if (sub === 'upg') {
       const rows = Object.entries(UPGRADES).map(([id, u]) => {
@@ -326,12 +339,17 @@ export class UI {
     if (t.dataset.district) { if (t.classList.contains('locked')) { g.audio.play('error'); const x = districtById(t.dataset.district); this.toast(x.festival && st.d.rep >= x.rep ? `Solo en días de festival (día ${nextFest(st.d.day)})` : `Necesitas ${x.rep} de reputación`); return; } this.click(); this.selDistrict = t.dataset.district; this.rerender(); return; }
     if (t.dataset.wear) {
       const [cat, id] = t.dataset.wear.split(':');
-      if (st.ownsWear(cat, id)) { st.wear(cat, id); home.dressChef(); home.kiri.cheer(); this.preview = null; g.audio.play('plop'); }
-      else { this.preview = { cat: 'w_' + cat, id }; const w = { ...st.d.wear, [cat]: id }; home.previewChef(w.hat, WARDROBE.apron.find((a) => a.id === w.apron).color); this.click(); }
+      if (st.ownsWear(cat, id)) { st.wear(cat, id); home.dressChef(); home.twirlChef(); this.preview = null; g.audio.play('plop'); g.vibrate(HAPTIC.place); }
+      else {
+        this.preview = { cat: 'w_' + cat, id };
+        const w = { ...st.d.wear, [cat]: id }; if (cat !== 'costume') w.costume = 'none';
+        home.previewChef(w.hat, WARDROBE.apron.find((a) => a.id === w.apron).color, w.costume); this.click();
+      }
       this.rerender(); return;
     }
-    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { home.dressChef(); home.celebrate(); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
+    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { home.dressChef(); home.twirlChef(); g.vibrate(HAPTIC.success); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
     if (t.dataset.go) { this.click(); g.audio.unlock(); this.closePanel(); g.startDay(t.dataset.go); return; }
+    if (t.dataset.wcat) { this.click(); this.dropPreview(); this.wearCat = t.dataset.wcat; this.rerender(); return; }
     if (t.dataset.sub) { this.click(); this.dropPreview(); this.subTab = t.dataset.sub; this.rerender(); this.applyFocus(); return; }
     if (t.dataset.room) { this.click(); this.dropPreview(); this.roomTab = t.dataset.room; this.rerender(); return; }
     if (t.dataset.tier) { if (st.buyTier(+t.dataset.tier)) { g.truck.apply(st.look()); home.placeTruck(); home.interior.refresh(); home.celebrate(); g.audio.play('win'); this.toast(`¡Estrenas ${TRUCK_TIERS[st.d.tier].name}!`); } this.rerender(); return; }
