@@ -18,6 +18,8 @@ import { Service } from './service.js';
 import { loadPets } from './customer.js';
 import { loadAssets } from './assets.js';
 import { haptic } from '../engine/haptics.js';
+import { Net } from '../engine/net.js';
+import { Looks, LOOKS } from './looks.js';
 
 export class Game {
   constructor(canvas) {
@@ -28,6 +30,9 @@ export class Game {
     this.audio.setVolumes(this.settings);
     this.mode = 'boot';
     this.icons = {};
+    this.net = new Net(this);
+    this.state.onSave = () => this.net.pushState();
+    this.bindNet();
   }
 
   async init(progress) {
@@ -43,7 +48,8 @@ export class Game {
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.45, 1.02);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.outputPass = new OutputPass(); this.composer.addPass(this.outputPass);
+    this.looks = new Looks(this);
     await this.frame();
     progress(0.2, 'Llamando a los clientes…');
     await Promise.all([loadPets((k) => progress(0.2 + k * 0.1, 'Llamando a los clientes…')), loadAssets()]);
@@ -60,6 +66,7 @@ export class Game {
     this.makeIcons();
     await this.frame();
     progress(0.9, 'Abriendo la persiana…');
+    this.looks.apply(this.settings.look);
     onViewport((w, h) => this.resize(w, h));
     this.bindInput();
     this.clock = new THREE.Timer();
@@ -112,13 +119,32 @@ export class Game {
     this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
     this.renderer.shadowMap.enabled = q !== 'low';
     this.bloomOn = q !== 'low';
+    this.bloom.enabled = this.bloomOn;
+    this.looks?.resize(w, h, dpr);
     for (const s of [this.garage, this.drive, this.service]) s?.layout(w, h);
     if (this.ui?.tab) requestAnimationFrame(() => this.ui.applyFocus()); // the panel changed shape: reframe
   }
 
   renderScene(scene, camera) {
-    if (this.bloomOn) { this.renderPass.scene = scene; this.renderPass.camera = camera; this.composer.render(); }
+    this.last = [scene, camera];
+    if (this.bloomOn || this.looks.needsComposer) { this.looks.frame(scene, camera, this.clock?.getElapsed?.() || 0); this.composer.render(); }
     else this.renderer.render(scene, camera);
+  }
+  setLook(id) { this.looks.apply(id); this.setSettings({ look: this.looks.id }); }
+  // a small picture of what's on screen in every style, for the picker
+  lookShots() {
+    if (!this.last) return {};
+    const cur = this.looks.id, out = {}, c = document.createElement('canvas'), ctx = c.getContext('2d');
+    c.width = 320; c.height = Math.round(320 * this.h / this.w);
+    for (const id of LOOKS.map((l) => l.id)) {
+      this.looks.apply(id); this.renderScene(...this.last);
+      // the middle of the screen, closer, so the style shows
+      const cw = this.canvas.width, ch = this.canvas.height;
+      ctx.drawImage(this.canvas, cw * 0.22, ch * 0.2, cw * 0.56, ch * 0.56, 0, 0, c.width, c.height);
+      out[id] = c.toDataURL('image/jpeg', 0.82);
+    }
+    this.looks.apply(cur); this.renderScene(...this.last);
+    return out;
   }
 
   tick() {
@@ -150,12 +176,18 @@ export class Game {
     this.bloom.strength = 0.25;
   }
   // Pay fuel, then drive to the district.
-  startDay(districtId) {
+  startDay(districtId, remote = false) {
     const d = districtById(districtId);
-    if (!this.state.unlocked(d)) { this.ui.toast('Ese barrio no está abierto hoy'); return; }
-    if (d.fuel && !this.state.spend(d.fuel)) { this.ui.toast('No te llega para la gasolina'); return; }
+    if (this.mode !== 'garage') return;
+    if (!remote) {
+      if (!this.state.unlocked(d)) { this.ui.toast('Ese barrio no está abierto hoy'); return; }
+      if (d.fuel && !this.state.spend(d.fuel)) { this.ui.toast('No te llega para la gasolina'); return; }
+      // playing together: the other phone comes along
+      if (this.net.on) this.net.send('go', { id: d.id });
+    } else { this.ui.closePanel(); this.ui.close(); this.ui.toast(this.net.isGuest ? '¡Kiri arranca! Nos vamos' : `¡${this.state.d.p2.name} arranca! Nos vamos`); }
+    this.guestArrived = null; this.hostArrive = null; this.waitSvc = false;
     this.state.d.district = d.id;
-    if (this.state.buff() === 'fish' && this.state.d.fishBuffDay !== this.state.d.day) {
+    if (!remote && this.state.buff() === 'fish' && this.state.d.fishBuffDay !== this.state.d.day) {
       this.state.d.fishBuffDay = this.state.d.day;
       const fish = this.state.neededIngredients().filter((i) => ['salmon', 'tuna', 'eel', 'shrimp'].includes(i));
       for (let i = 0; i < 4 && fish.length; i++) { const f = fish[i % fish.length]; this.state.d.stock[f] = Math.min(this.state.cap(), (this.state.d.stock[f] || 0) + 1); }
@@ -170,10 +202,29 @@ export class Game {
   }
   skipDrive() { this.drive.skip(); }
   arrive(d, res) {
+    if (this.net.on) {
+      // both phones drive; the kitchen opens when both have arrived (the host waits for the partner)
+      if (this.net.isGuest) { this.net.send('arrived', res); this.waitSvc = true; this.driveResult = res; this.ui.toast('Esperando a Kiri…'); return; }
+      this.hostArrive = { d, res }; clearTimeout(this.beginT);
+      if (!this.guestArrived) { this.ui.toast(`Esperando a ${this.state.d.p2.name}…`); this.beginT = setTimeout(() => this.beginService(true), 25000); }
+      this.beginService();
+      return;
+    }
+    this.openKitchen(d, res);
+  }
+  beginService(force) {
+    const h = this.hostArrive; if (!h || (!this.guestArrived && !force && this.net.on)) return;
+    clearTimeout(this.beginT); this.hostArrive = null;
+    const g = this.guestArrived; this.guestArrived = null;
+    const res = { ...h.res, coins: h.res.coins + (g?.coins || 0), crates: [...h.res.crates, ...(g?.crates || [])] };
+    this.openKitchen(h.d, res, () => { this.net.pushState(true); this.net.send('svc', { id: h.d.id, res }); });
+  }
+  openKitchen(d, res, beforeStart) {
     this.state.earn(res.coins);
     for (const id of res.crates) this.state.d.stock[id] = Math.min(this.state.cap(), (this.state.d.stock[id] || 0) + 2);
     this.state.save();
     this.driveResult = res;
+    beforeStart?.();
     this.ui.fade(() => {
       this.setMode('service');
       this.bloom.strength = d.night ? 0.6 : 0.2;
@@ -190,6 +241,7 @@ export class Game {
     const ratio = stats.served / Math.max(1, stats.served + stats.lost);
     stats.stars = stats.served === 0 ? 0 : ratio >= 0.95 && stats.perfect >= stats.served * 0.5 ? 3 : ratio >= 0.75 ? 2 : 1;
     st.d.day++; st.d.tutorial = false; st.rollGoals(); st.save();
+    if (this.net.isHost) { this.net.pushState(true); this.net.send('summary', stats); }
     this.audio.play(stats.stars >= 2 ? 'win' : 'goal');
     this.ui.summary(stats);
   }
@@ -197,35 +249,86 @@ export class Game {
     this.ui.fade(() => { this.service.stop(); this.goGarage(); this.ui.showHub(); });
   }
 
+  // ---------------- playing on two phones ----------------
+  bindNet() {
+    const n = this.net, st = this.state;
+    n.handle('hello', (m) => {
+      this.partnerName = m.name;
+      if (n.role !== 'host') return;
+      // the save that has gone further becomes the shared one
+      const mine = JSON.parse(JSON.stringify(st.d));
+      if (n.progress(m.save) > n.progress(st.d)) n.adopt(m.save);
+      // the partner's chef is whoever's choice was most recent
+      st.mergePartner(m.save); st.mergePartner(mine); st.save();
+      this.refreshFromState();
+      n.send('state', { d: st.d, hello: true });
+      this.ui?.netJoined();
+    });
+    n.handle('state', (m) => {
+      if (this.mode === 'service' && !m.force && this.service.active && !m.hello) return;
+      n.adopt(m.d);
+      if (m.hello) this.ui?.netJoined();
+    });
+    n.handle('pos', (m) => { if (this.home) this.home.remote = m; });
+    n.handle('go', (m) => { if (this.mode === 'garage') this.startDay(m.id, true); });
+    n.handle('arrived', (m) => { this.guestArrived = m; this.beginService(); });
+    n.handle('svc', (m) => {
+      const d = districtById(m.id); this.waitSvc = false; this.driveResult = m.res;
+      this.ui.fade(() => { this.setMode('service'); this.bloom.strength = d.night ? 0.6 : 0.2; this.service.start(d.id); });
+    });
+    n.handle('act', (a) => { if (this.mode === 'service') this.service.run(a); });
+    n.handle('ev', (e) => { if (this.mode === 'service') this.service.apply(e); });
+    n.handle('summary', (stats) => { this.service.ended = true; this.audio.play(stats.stars >= 2 ? 'win' : 'goal'); this.ui.summary(stats); });
+  }
+  // the shared save changed on the other phone: show it here
+  refreshFromState() {
+    if (!this.home) return;
+    this.truck.apply(this.state.look()); this.home.placeTruck(); this.home.interior.refresh();
+    if (this.home.bao && this.home.ch[1].c.model !== this.state.d.p2.model) this.home.setPartnerModel(this.state.d.p2.model);
+    this.home.dressChef();
+    this.ui?.refreshTop(); this.ui?.refreshDuo();
+    if (this.ui?.tab && !this.ui.preview) this.ui.rerender();
+  }
+  onNetLost(role) {
+    this.ui?.toast(role === 'host' ? `${this.state.d.p2.name} se ha desconectado` : 'Se perdió la conexión con Kiri');
+    this.ui?.refreshDuo();
+    if (this.hostArrive) this.beginService(true);
+    // the partner's phone can't run the kitchen on its own: back home with the shared save
+    if (role === 'guest' && (this.mode === 'service' || this.waitSvc)) { this.waitSvc = false; this.ui.close(); this.backToGarage(); }
+  }
+
   // ---------------- input ----------------
   bindInput() {
     const c = this.canvas;
-    let start = null;
+    // every finger is tracked on its own, so two people can play on one screen at the same time
+    const P = (this.pointers = new Map());
+    // which player a finger belongs to: in two-player mode the left half is Kiri, the right half the partner
+    const side = (x) => (this.net.on ? this.net.me : this.settings.coop && x > this.w / 2 ? 1 : 0);
     c.addEventListener('pointerdown', (e) => {
       this.audio.unlock();
-      if (start) return;
-      start = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, vx: 0 };
+      if (P.has(e.pointerId)) return;
+      P.set(e.pointerId, { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, who: side(e.clientX), first: P.size === 0 });
       try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     c.addEventListener('pointermove', (e) => {
-      if (!start || e.pointerId !== start.id) return;
-      const dx = e.clientX - start.lx, dy = e.clientY - start.ly; start.vx = dx; start.lx = e.clientX; start.ly = e.clientY;
-      if (this.mode === 'garage' && (start.dragging || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10)) { if (!start.dragging) { start.dragging = true; this.home.dragStart(start.x, start.y); } this.home.drag(dx, dy, e.clientX, e.clientY); }
+      const s = P.get(e.pointerId); if (!s) return;
+      const dx = e.clientX - s.lx, dy = e.clientY - s.ly; s.lx = e.clientX; s.ly = e.clientY;
+      if (this.mode === 'garage' && (s.dragging || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10)) { if (!s.dragging) { s.dragging = true; this.home.dragStart(s.x, s.y, s.who, s.first); } this.home.drag(dx, dy, e.clientX, e.clientY, s.who, s.first); }
       // a swipe on the board fires as soon as it is long enough, so cutting feels immediate
-      if (this.mode === 'service' && !start.fired) {
-        const ddx = e.clientX - start.x, ddy = e.clientY - start.y;
-        if (Math.hypot(ddx, ddy) > 42) { start.fired = true; this.service.swipe(ddx, ddy, start.x, start.y); }
+      if (this.mode === 'service' && !s.fired) {
+        const ddx = e.clientX - s.x, ddy = e.clientY - s.y;
+        if (Math.hypot(ddx, ddy) > 42) { s.fired = true; this.service.swipe(ddx, ddy, s.x, s.y); }
       }
-      if (this.mode === 'drive' && !start.fired) {
-        const ddx = e.clientX - start.x;
-        if (Math.abs(ddx) > 30) { start.fired = true; this.drive.swipe(ddx, e.clientY - start.y); }
+      if (this.mode === 'drive' && !s.fired) {
+        const ddx = e.clientX - s.x;
+        if (Math.abs(ddx) > 30) { s.fired = true; this.drive.swipe(ddx, e.clientY - s.y); }
       }
     });
     const end = (e) => {
-      if (!start || e.pointerId !== start.id) return;
-      const dx = e.clientX - start.x, dy = e.clientY - start.y, dist = Math.hypot(dx, dy), dur = e.timeStamp - start.t;
-      const s = start; start = null;
-      if (this.mode === 'garage') { if (!s.dragging && dist < 14 && dur < 600) this.home.tap(e.clientX, e.clientY); else this.home.release(); return; }
+      const s = P.get(e.pointerId); if (!s) return;
+      P.delete(e.pointerId);
+      const dx = e.clientX - s.x, dy = e.clientY - s.y, dist = Math.hypot(dx, dy), dur = e.timeStamp - s.t;
+      if (this.mode === 'garage') { if (!s.dragging && dist < 14 && dur < 600) this.home.tap(e.clientX, e.clientY, s.who); else this.home.release(s.who); return; }
       if (s.fired) return;
       if (dist < 14 && dur < 450) {
         if (this.mode === 'service') this.service.tap(e.clientX, e.clientY);
@@ -236,16 +339,20 @@ export class Game {
       }
     };
     c.addEventListener('pointerup', end);
-    c.addEventListener('pointercancel', (e) => { if (start && e.pointerId === start.id) { start = null; if (this.mode === 'garage') this.home.release(); } });
+    c.addEventListener('pointercancel', (e) => { const s = P.get(e.pointerId); if (s) { P.delete(e.pointerId); if (this.mode === 'garage') this.home.release(s.who); } });
     // keyboard on a laptop: arrows / WASD walk Kiri around at home
     this.keys = {};
-    const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' };
+    // in two-player mode WASD walks Kiri and the arrows walk the partner; alone, both walk Kiri
+    this.keys2 = {};
+    const KEYS = { a: 'left', A: 'left', d: 'right', D: 'right', w: 'up', W: 'up', s: 'down', S: 'down' };
+    const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
     addEventListener('keydown', (e) => {
       if (e.target?.closest?.('input, textarea')) return;
       if (this.mode === 'drive') { if (e.key === 'ArrowLeft') this.drive.steer(-1); if (e.key === 'ArrowRight') this.drive.steer(1); }
-      if (KEYS[e.key]) { this.keys[KEYS[e.key]] = true; if (this.mode === 'garage' && e.key.startsWith('Arrow')) e.preventDefault(); }
+      if (KEYS[e.key]) this.keys[KEYS[e.key]] = true;
+      if (ARROWS[e.key]) { (this.settings.coop ? this.keys2 : this.keys)[ARROWS[e.key]] = true; if (this.mode === 'garage') e.preventDefault(); }
     });
-    addEventListener('keyup', (e) => { if (KEYS[e.key]) this.keys[KEYS[e.key]] = false; });
-    addEventListener('blur', () => { this.keys = {}; });
+    addEventListener('keyup', (e) => { if (KEYS[e.key]) this.keys[KEYS[e.key]] = false; if (ARROWS[e.key]) { this.keys[ARROWS[e.key]] = false; this.keys2[ARROWS[e.key]] = false; } });
+    addEventListener('blur', () => { this.keys = {}; this.keys2 = {}; });
   }
 }

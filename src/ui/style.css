@@ -498,3 +498,112 @@ i.coin { display: inline-block; width: 1em; height: 1em; border-radius: 50%; bac
 .joy.on { opacity: 1; transform: scale(1); }
 .joy i { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%; background: var(--rice); border: 3px solid var(--nori); box-shadow: 0 3px 0 var(--nori); }
 @media (prefers-reduced-motion: reduce) { .joy { transition: none; } }
+
+/* ---------- two players ---------- */
+.joy.p1 i { background: #DDF6FA; border-color: #1E6E7E; box-shadow: 0 3px 0 #1E6E7E; }
+.joy.p0 i { background: #FFE9DE; }
+.seg.chefs { margin: 10px 0 0; }
+.seg.chefs button { font-size: 16px; }
+.seg.chefs button.on.c0 { background: #E86A3A; }
+.seg.chefs button.on.c1 { background: #1E8296; }
+.partner .signedit { margin-top: 8px; }
+.animals { display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px 8px; scrollbar-width: none; }
+.animals button { pointer-events: auto; flex: none; width: 74px; padding: 4px 2px 6px; border-radius: 14px; border: 2.5px solid var(--rice-3); background: #FFFDF8; display: flex; flex-direction: column; align-items: center; gap: 0; }
+.animals button.on { border-color: var(--nori); box-shadow: 0 3px 0 var(--nori); background: var(--rice); }
+.animals img { width: 60px; height: 60px; opacity: 0; transition: opacity .2s; }
+.animals img.in { opacity: 1; }
+.animals span { font-size: 12px; font-weight: 800; color: var(--nori); }
+/* the kitchen for two: compact guides over each board, the dance button up by the clock */
+.svc.coop .guide { padding: 3px 6px 3px 3px; gap: 4px; }
+.svc.coop .guide span { display: none; }
+.svc.coop .guide .dishic { width: 30px; height: 30px; }
+.svc.coop .guide .chips i { width: 24px; height: 24px; border-radius: 7px; }
+.svc.coop .guide.g0 { border-color: #C9562C; }
+.svc.coop .guide.g1 { border-color: #1E8296; }
+.svc.coop .hint { font-size: 13px; padding: 5px 10px; }
+.svc.coop .dance { left: 10px; bottom: auto; top: calc(var(--safe-t) + 58px); width: 50px; height: 50px; }
+.svc.coop.land .dance { left: 50%; top: auto; bottom: calc(var(--safe-b) + 10px); translate: -50% 0; }
+.modal .team b { display: flex; gap: 6px; }
+.modal .team em { font-style: normal; font-size: 15px; padding: 2px 8px; border-radius: 10px; color: #fff; }
+.modal .team em.c0 { background: #E86A3A; }
+.modal .team em.c1 { background: #1E8296; }
+
+/* ---------- landscape only: a card asks to turn the phone ---------- */
+.rotate { display: none; position: absolute; inset: 0; z-index: 99; pointer-events: auto; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: radial-gradient(120% 80% at 50% 40%, #2F4A72 0%, #22303F 70%); color: #F4EBD7; text-align: center; }
+.rotate b { font-size: 26px; font-weight: 800; margin-top: 22px; }
+.rotate span { font-size: 15px; opacity: .8; }
+.rotate .phone { width: 54px; height: 92px; border: 4px solid #F4EBD7; border-radius: 12px; position: relative; animation: turnPhone 2.4s ease-in-out infinite; }
+.rotate .phone i { position: absolute; left: 50%; bottom: 6px; width: 10px; height: 3px; margin-left: -5px; border-radius: 2px; background: #F4EBD7; }
+@keyframes turnPhone { 0%, 25% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+@media (orientation: portrait) and (pointer: coarse) { .rotate { display: flex; } }
+
+/* ---------- playing with a second phone ---------- */
+.topbar .duo { gap: 6px; padding: 0 10px; }
+.topbar .duo svg { width: 24px; height: 24px; color: var(--nori); fill: none; }
+.topbar .duo span:empty { display: none; }
+.topbar .duo span { font-size: 15px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .duo.on { background: #DDF3F6; border-color: #1E8296; box-shadow: 0 3px 0 #1E8296; }
+.topbar .duo.on::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #2DBE6C; box-shadow: 0 0 0 3px rgba(45,190,108,.25); }
+.topbar .duo.wait span { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+.netcode { display: flex; justify-content: center; gap: 8px; margin: 14px 0 6px; }
+.netcode b { width: 54px; height: 66px; display: grid; place-items: center; font-size: 40px; font-weight: 800; color: var(--nori); background: #fff;
+  border: 3px solid var(--nori); border-radius: 12px; box-shadow: 0 4px 0 var(--nori); }
+.netwait { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; color: var(--muted); margin: 10px 0; }
+.netwait i, .netok i { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--nori-3); border-right-color: transparent; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.netok { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; margin: 8px 0; }
+.netok i { border: none; background: #2DBE6C; animation: none; box-shadow: 0 0 0 4px rgba(45,190,108,.25); }
+.neterr { margin: 6px 0 10px; padding: 8px 12px; border-radius: 12px; background: #FCE3E3; color: var(--maguro-d); font-weight: 700; font-size: 15px; }
+.netjoin { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
+.netjoin input { flex: 1; min-width: 0; height: 54px; margin-top: 12px; border-radius: 16px; border: 3px solid var(--nori); background: #fff; text-align: center;
+  font: 800 26px/1 'Baloo 2', sans-serif; letter-spacing: 8px; color: var(--nori); text-transform: uppercase; }
+.netjoin input::placeholder { letter-spacing: 3px; font-size: 18px; color: var(--rice-3); }
+.netjoin .cta { width: auto; flex: none; padding: 8px 18px; background: var(--sky); }
+.modal .card .cta small { margin-left: 4px; }
+
+/* ---------- visual style picker ---------- */
+.lookgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.lookcard { position: relative; pointer-events: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 6px 10px; text-align: left;
+  border-radius: 14px; border: 2.5px solid var(--rice-3); background: #fff; transition: transform .12s ease, border-color .12s ease; }
+.lookcard.on { border-color: var(--nori); box-shadow: 0 3px 0 var(--nori); transform: translateY(-2px); }
+.lookcard img, .lookcard .lk { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 9px; object-fit: cover; margin-bottom: 4px; }
+.lookcard b { font-size: 16px; padding: 0 4px; display: flex; align-items: center; gap: 6px; }
+.lookcard b em { position: absolute; top: 10px; right: 10px; font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--maguro); color: #fff; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.lookcard span { font-size: 12.5px; line-height: 1.25; color: var(--muted); padding: 0 4px; }
+.lk-ukiyo { background: linear-gradient(#2E4A7A 0 22%, #6C88A8 34%, #F1E6CF 46% 64%, #8BA47C 64% 78%, #D2492A 78% 84%, #2A2522 84%); }
+.lk-anime { background: linear-gradient(#5AA8F0 0 45%, #9ED8FF 45% 55%, #69C060 55% 75%, #F06C8C 75% 85%, #24305E 85%); }
+.lk-film { background: linear-gradient(#F3A25A 0 30%, #E9C58A 45%, #6F7F6A 62%, #3B2A22 100%); }
+.lk-paper { background: radial-gradient(60% 50% at 30% 40%, rgba(120,160,210,.7), transparent 70%), radial-gradient(50% 50% at 70% 70%, rgba(240,150,140,.6), transparent 70%), #F6EFE1; }
+.lk-classic { background: linear-gradient(#8FC6FF 0 40%, #FFF9F0 40% 60%, #A6D13A 60% 80%, #1E3B34 80%); }
+.modal .card:has(.lookgrid) { max-width: 700px; }
+@media (orientation: landscape) { .lookgrid { grid-template-columns: repeat(5, 1fr); } .lookcard span { display: none; } .lookcard.on span { display: block; } }
+
+/* ---------- Ukiyo-e skin: indigo and vermilion inks on washi paper, carved corners, brush-lettered titles ---------- */
+:root[data-look='ukiyo'] {
+  --nori: #22303F; --nori-2: #2E4A7A; --nori-3: #4C6A94;
+  --rice: #F4EBD7; --rice-2: #EADDC2; --rice-3: #D8C7A6;
+  --wasabi: #E0A33E; --wasabi-d: #B67F22;
+  --maguro: #C8412B; --maguro-d: #93301F;
+  --gold: #E0A33E; --sky: #A9C4DE; --ink: #2A2522; --muted: #6E6152;
+  --washi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .36 0 0 0 0 .22 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-look='ukiyo'] .pill, :root[data-look='ukiyo'] .modal .card, :root[data-look='ukiyo'] .panel .sheet, :root[data-look='ukiyo'] .menu,
+:root[data-look='ukiyo'] .talk, :root[data-look='ukiyo'] .bubble, :root[data-look='ukiyo'] .guide { background-image: var(--washi); }
+:root[data-look='ukiyo'] .modal .card { border-radius: 10px; }
+:root[data-look='ukiyo'] .cta { border-radius: 8px; }
+:root[data-look='ukiyo'] .pill { border-radius: 9px; }
+:root[data-look='ukiyo'] h1, :root[data-look='ukiyo'] .phead h2, :root[data-look='ukiyo'] .banner b, :root[data-look='ukiyo'] .modal h1 {
+  font-family: 'Kaisei Decol', 'Baloo 2', serif; font-weight: 700; letter-spacing: .5px; }
+:root[data-look='ukiyo'] .modal h1 { border-bottom: 3px double var(--maguro); padding-bottom: 6px; }
+:root[data-look='ukiyo'] .lookcard { border-radius: 8px; }
+:root[data-look='ukiyo'] .lookcard.on { border-color: var(--maguro); box-shadow: 0 3px 0 var(--maguro); }
+/* Anime skin: bright and glossy */
+:root[data-look='anime'] { --nori: #24305E; --nori-2: #34478A; --nori-3: #5068B8; --wasabi: #7ED957; --maguro: #FF5D8F; --gold: #FFC93C; --sky: #7CC8FF; }
+:root[data-look='film'] { --nori: #3B2A22; --nori-2: #5A4234; --nori-3: #7A5A44; --rice: #FBF1E2; --wasabi: #E9A55B; --maguro: #C9573F; }
+:root[data-look='paper'] { --nori: #44546F; --nori-2: #5E6F8C; --nori-3: #7D8EAA; --rice: #FBF6EC; --wasabi: #9CC9A2; --maguro: #E48C86; }
+
+/* online, each phone shows only its own board's tips */
+.svc.online:not(.me1) .guide.g1, .svc.online:not(.me1) .hint.h1, .svc.online:not(.me1) .trash.t1,
+.svc.online.me1 .guide.g0, .svc.online.me1 .hint.h0, .svc.online.me1 .trash.t0 { display: none !important; }

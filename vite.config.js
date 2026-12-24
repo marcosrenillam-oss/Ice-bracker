@@ -18,9 +18,9 @@ export default defineConfig({
         scope: './',
         display: 'fullscreen',
         display_override: ['fullscreen', 'standalone'],
-        orientation: 'any',
-        background_color: '#1E3B34',
-        theme_color: '#1E3B34',
+        orientation: 'landscape',
+        background_color: '#22303F',
+        theme_color: '#22303F',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

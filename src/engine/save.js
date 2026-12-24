@@ -8,6 +8,6 @@ export function writeSave(s) {
   try { const prev = localStorage.getItem(KEY); if (prev) localStorage.setItem(BAK, prev); localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch { return false; }
 }
 export function wipeSave() { try { localStorage.removeItem(KEY); localStorage.removeItem(BAK); } catch { /* ignore */ } }
-export const DEFAULT_SETTINGS = { sound: 0.8, music: 0.5, quality: 'auto', vibrate: true };
+export const DEFAULT_SETTINGS = { sound: 0.8, music: 0.5, quality: 'auto', vibrate: true, coop: false, look: 'ukiyo', lookAsked: false };
 export function loadSettings() { try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SET) || '{}') }; } catch { return { ...DEFAULT_SETTINGS }; } }
 export function saveSettings(s) { try { localStorage.setItem(SET, JSON.stringify(s)); } catch { /* ignore */ } }

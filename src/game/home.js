@@ -12,7 +12,8 @@ import { WARDROBE, NEIGHBORS, VIPS } from './data.js';
 
 const CH = 1.35;            // characters are a bit bigger out here so they read on a phone
 const WALK = 2.6;           // Kiri's walking speed
-const RADIUS = 11.5;        // how far from the plaza centre you can wander
+const RADIUS = 11.5;
+const MAXSEP = 10;           // two players stay within this distance so both fit on screen        // how far from the plaza centre you can wander
 const TRUCK_AT = new THREE.Vector3(-2.6, 0, 0.4);
 
 const mapTex = () => canvasTex('mapboard', 512, 360, (g, w, h) => {
@@ -39,10 +40,16 @@ export class Home {
     this.t = 0; this.pan = new THREE.Vector3(); this.orbit = 0; this.cover = 0; this.focusMode = 'free';
     this.view = 'out'; this.where = 'out';
     this.buildWorld();
-    const w = game.state.d.wear;
-    this.kiri = new Customer({ model: 'fox', hat: w.hat, costume: w.costume, outfit: WARDROBE.apron.find((a) => a.id === w.apron)?.color || '#2B4C7E', unique: true, apron: true, scale: CH });
+    const st = game.state;
+    this.kiri = this.makeChef('fox', st.d.wear);
     this.kiri.group.position.set(TRUCK_AT.x + 0.2, 0, TRUCK_AT.z + 2.2);
     this.scene.add(this.kiri.group);
+    // the partner: a second player on the same screen, or a friend who tags along when you play alone
+    const bao = this.makeChef(st.d.p2.model, st.d.wear2);
+    bao.group.position.set(TRUCK_AT.x + 1.4, 0, TRUCK_AT.z + 2.6); this.scene.add(bao.group);
+    this.ch = [{ c: this.kiri, i: 0 }, { c: bao, i: 1 }];
+    this.ch.forEach((h) => this.addRing(h));
+    this.dressWho = 0;
     this.interior = new Interior(game);
     this.spawnNeighbors();
     // where you tapped: a soft ring on the ground
@@ -66,12 +73,47 @@ export class Home {
     this.pedGlow.rotation.x = -Math.PI / 2; this.pedGlow.position.y = 0.02; p.add(this.pedGlow);
     p.visible = false; this.dressK = 0; this.spin = 0; this.spinHold = 0; this.twirl = 0;
   }
-  // The floating joystick: appears under your finger when you press and drag, gone when you let go.
+  // The floating joysticks: one appears under each finger that presses and drags, gone when you let go.
   buildJoystick() {
-    const el = (this.joyEl = document.createElement('div'));
-    el.className = 'joy'; el.innerHTML = '<i></i>';
-    document.getElementById('ui')?.appendChild(el);
-    this.joy = null;
+    for (const h of this.ch) {
+      const el = (h.el = document.createElement('div'));
+      el.className = 'joy p' + h.i; el.innerHTML = '<i></i>';
+      document.getElementById('ui')?.appendChild(el);
+      h.joy = null;
+    }
+  }
+  makeChef(model, w) {
+    return new Customer({ model, hat: w.hat, costume: w.costume, outfit: WARDROBE.apron.find((a) => a.id === w.apron)?.color || '#2B4C7E', unique: true, apron: true, scale: CH });
+  }
+  // a coloured ring at each chef's feet in two-player mode, so you can tell who is who at a glance
+  addRing(h) {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.44, 32), new THREE.MeshBasicMaterial({ color: h.i ? '#4FC3D9' : '#FF8A5B', transparent: true, opacity: 0.85, depthWrite: false }));
+    r.rotation.x = -Math.PI / 2; r.position.y = 0.025; r.renderOrder = 2; h.c.group.add(r); h.ring = r;
+  }
+  get bao() { return this.ch[1].c; }
+  get coop() { return !!this.game.settings.coop; }
+  get online() { return this.game.net.on; }
+  // the chef this phone controls: Kiri, or the partner on the second phone
+  get meIdx() { return this.online ? this.game.net.me : 0; }
+  get mine() { return this.ch[this.meIdx].c; }
+  get dressee() { return this.ch[this.dressWho].c; }
+  get walk() { return this.ch[0].walk; }
+  set walk(v) { for (const h of this.ch) h.walk = v; }
+  // the partner changes animal: a new body in the same spot
+  setPartnerModel(model) {
+    const h = this.ch[1], old = h.c, parent = old.group.parent;
+    const c = this.makeChef(model, this.game.state.d.wear2);
+    c.group.position.copy(old.group.position); c.group.scale.copy(old.group.scale); c.faceYaw = old.faceYaw;
+    parent?.remove(old.group); parent?.add(c.group); h.c = c; this.addRing(h);
+    if (this.focusMode === 'kiri' && this.dressWho === 1) { this.kiriFit = null; this.twirlChef(); }
+  }
+  // the wardrobe switches between the two chefs: the pedestal moves under the other one
+  setDressee(who) {
+    if (who === this.dressWho) return;
+    const was = this.focusMode === 'kiri';
+    if (was) { this.dressee.group.position.y = 0; this.dressee.root.rotation.y = 0; this.focusMode = 'free'; this.pedestal.visible = false; this.pedestal.parent?.remove(this.pedestal); this.dressK = 0; }
+    this.dressWho = who; this.kiriFit = null;
+    if (was) this.focus('kiri', this.cover);
   }
 
   // ---------------- the neighbourhood ----------------
@@ -239,7 +281,9 @@ export class Home {
     this.interior.refresh();
     if (this.where === 'in') this.exit(true);
     this.kiri.group.position.set(TRUCK_AT.x - (truck.boxX || 0), 0, TRUCK_AT.z + truck.W / 2 + 1.2);
-    this.kiri.faceYaw = 0.3; this.walk = null; this.view = 'out'; this.focusMode = 'free'; this.pan.set(0, 0, 0);
+    this.kiri.faceYaw = 0.3; this.walk = null;
+    this.bao.group.position.copy(this.kiri.group.position).add(new THREE.Vector3(1.2, 0, 0.4)); this.bao.faceYaw = 0.1;
+    for (const h of this.ch) if (h.c.group.parent !== this.scene) { this.scene.add(h.c.group); h.c.group.scale.setScalar(CH); } this.view = 'out'; this.focusMode = 'free'; this.pan.set(0, 0, 0);
     this.active = true; this.snap = true;
     this.layout(this.game.w, this.game.h);
   }
@@ -259,81 +303,84 @@ export class Home {
   layout(w, h) { this.w = w; this.h = h; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.interior.layout(w, h); }
 
   // ---------------- input ----------------
-  // a press that turned into a drag: spin the truck or Kiri while customising, otherwise a joystick
-  dragStart(x, y) {
+  // a press that turned into a drag: spin the truck or the chef while customising, otherwise a joystick
+  dragStart(x, y, who = 0) {
     if (this.focusMode === 'kiri' || (this.view === 'out' && this.focusMode === 'truck') || this.cover > 0) return;
-    const R = this.joyR();
-    this.joy = { x0: x, y0: y, vx: 0, vy: 0, m: 0 };
-    Object.assign(this.joyEl.style, { left: x + 'px', top: y + 'px' }); this.joyEl.style.setProperty('--r', R + 'px');
-    this.joyEl.classList.add('on'); this.joyEl.firstChild.style.transform = '';
+    const h = this.ch[who], R = this.joyR();
+    h.joy = { x0: x, y0: y, vx: 0, vy: 0, m: 0 };
+    Object.assign(h.el.style, { left: x + 'px', top: y + 'px' }); h.el.style.setProperty('--r', R + 'px');
+    h.el.classList.add('on'); h.el.firstChild.style.transform = '';
     this.game.vibrate(6);
   }
   joyR() { return 46 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1); }
-  drag(dx, dy, x, y) {
-    if (this.focusMode === 'kiri') { this.spin += dx * 0.012; this.spinHold = 2; return; }
-    if (this.view === 'out' && this.focusMode === 'truck') { this.orbit = THREE.MathUtils.clamp(this.orbit - dx * 0.008, -1.4, 1.4); return; }
-    const j = this.joy; if (!j) return;
+  drag(dx, dy, x, y, who = 0, first = true) {
+    if (this.focusMode === 'kiri') { if (first) { this.spin += dx * 0.012; this.spinHold = 2; } return; }
+    if (this.view === 'out' && this.focusMode === 'truck') { if (first) this.orbit = THREE.MathUtils.clamp(this.orbit - dx * 0.008, -1.4, 1.4); return; }
+    const h = this.ch[who], j = h.joy; if (!j) return;
     const R = this.joyR();
     let ox = x - j.x0, oy = y - j.y0, len = Math.hypot(ox, oy);
     // dragged far past the rim: the base follows the finger
-    if (len > R * 1.5) { const k = (len - R * 1.5) / len; j.x0 += ox * k; j.y0 += oy * k; ox = x - j.x0; oy = y - j.y0; len = Math.hypot(ox, oy); Object.assign(this.joyEl.style, { left: j.x0 + 'px', top: j.y0 + 'px' }); }
+    if (len > R * 1.5) { const k = (len - R * 1.5) / len; j.x0 += ox * k; j.y0 += oy * k; ox = x - j.x0; oy = y - j.y0; len = Math.hypot(ox, oy); Object.assign(h.el.style, { left: j.x0 + 'px', top: j.y0 + 'px' }); }
     const m = Math.min(1, len / R), kx = len ? ox / len : 0, ky = len ? oy / len : 0;
     j.vx = kx; j.vy = ky; j.m = m < 0.18 ? 0 : (m - 0.18) / 0.82;
-    this.joyEl.firstChild.style.transform = `translate(${kx * m * R}px, ${ky * m * R}px)`;
+    h.el.firstChild.style.transform = `translate(${kx * m * R}px, ${ky * m * R}px)`;
   }
-  release() {
-    if (!this.joy) return;
-    this.joy = null; this.joyEl.classList.remove('on');
-    if (this.steering) { this.steering = false; this.kiri.play('idle'); }
+  release(who) {
+    for (const h of this.ch) {
+      if ((who != null && h.i !== who) || !h.joy) continue;
+      h.joy = null; h.el.classList.remove('on');
+      if (h.steering) { h.steering = false; h.c.play('idle'); }
+    }
   }
-  tap(x, y) {
+  tap(x, y, who = 0) {
     if (this.cover > 0) return;
     const cam = this.view === 'out' ? this.camera : this.interior.camera;
     const ndc = new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1);
     this.ray.setFromCamera(ndc, cam);
     if (this.view === 'out') {
       const hit = this.ray.intersectObjects(this.hits, true).find((h) => h.object.userData.poi);
-      if (hit) { this.go(hit.object.userData.poi); return; }
+      if (hit) { this.go(hit.object.userData.poi, who); return; }
     } else {
       const hit = this.ray.intersectObject(this.interior.root, true).find((h) => h.object.userData.hot);
-      if (hit) { this.go('in:' + hit.object.userData.hot); return; }
+      if (hit) { this.go('in:' + hit.object.userData.hot, who); return; }
     }
     const p = new THREE.Vector3();
     if (!this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return;
-    this.walkTo(p, null);
+    this.walkTo(p, null, null, who);
     this.marker.position.set(p.x, 0.03, p.z); this.marker.material.opacity = 0.9; this.marker.scale.setScalar(0.6);
+    this.marker.material.color.set(this.coop ? (who ? '#4FC3D9' : '#FF8A5B') : '#FFF9F0');
     if (this.view === 'in') this.interior.scene.add(this.marker); else this.scene.add(this.marker);
   }
 
   // Walk to a place or a person, then do what it's for.
-  go(id) {
-    const ui = this.game.ui;
+  go(id, who = 0) {
+    const ui = this.game.ui, me = this.ch[who].c;
     if (id.startsWith('in:')) {
       const h = this.interior.hot.find((x) => 'in:' + x.id === id); if (!h) return;
-      this.walkTo(h.at, () => { if (h.id === 'exit') this.exit(); else ui.homeAction(h.id); }, id);
+      this.walkTo(h.at, () => { if (h.id === 'exit') this.exit(); else { if (h.id === 'kiri') this.dressWho = who; ui.homeAction(h.id); } }, id, who);
       return;
     }
     if (id.startsWith('npc:') || id.startsWith('vip:')) {
       const list = id.startsWith('npc:') ? this.npcs : this.visitors, n = list.find((x) => x.def.id === id.slice(4)); if (!n) return;
       n.talking = true; n.cust.walking = false; n.cust.play('idle');
-      const k = this.kiri.group.position, np = n.cust.group.position;
+      const k = me.group.position, np = n.cust.group.position;
       const dir = k.clone().sub(np).setY(0); if (dir.length() < 0.01) dir.set(0, 0, 1);
       const at = np.clone().addScaledVector(dir.normalize(), 1.15);
       this.walkTo(at, () => {
-        n.cust.faceYaw = Math.atan2(k.x - np.x, k.z - np.z); this.kiri.faceYaw = Math.atan2(np.x - k.x, np.z - k.z);
+        n.cust.faceYaw = Math.atan2(k.x - np.x, k.z - np.z); me.faceYaw = Math.atan2(np.x - k.x, np.z - k.z);
         n.cust.cheer();
-        ui.talk(id.startsWith('npc:') ? 'npc' : 'vip', n.def, () => { n.talking = false; n.wait = 2; });
-      }, id);
+        ui.talk(id.startsWith('npc:') ? 'npc' : 'vip', n.def, () => { n.talking = false; n.wait = 2; }, who);
+      }, id, who);
       return;
     }
     const p = this.pois.find((x) => x.id === id); if (!p) return;
-    this.walkTo(p.at, () => { const lp = p.labelPos; this.kiri.faceYaw = Math.atan2(lp.x - this.kiri.group.position.x, lp.z - this.kiri.group.position.z); ui.homeAction(id); }, id);
+    this.walkTo(p.at, () => { const lp = p.labelPos; me.faceYaw = Math.atan2(lp.x - me.group.position.x, lp.z - me.group.position.z); ui.homeAction(id); }, id, who);
   }
-  walkTo(p, cb, id = null) {
-    const target = p.clone(); target.y = 0;
-    this.walk = { target, cb, stuck: 0 }; this.walkingTo = id;
-    this.pan.multiplyScalar(0.0); // the camera goes back to following Kiri
-    if (this.kiri.current !== this.kiri.actions.walk) this.kiri.play('walk');
+  walkTo(p, cb, id = null, who = 0) {
+    const h = this.ch[who], target = p.clone(); target.y = 0;
+    h.walk = { target, cb, stuck: 0 }; if (who === this.meIdx || id) this.walkingTo = id;
+    this.pan.multiplyScalar(0.0); // the camera goes back to following the chefs
+    if (h.c.current !== h.c.actions.walk) h.c.play('walk');
   }
 
   // ---------------- moving between outside and the kitchen ----------------
@@ -342,16 +389,23 @@ export class Home {
       this.interior.refresh();
       this.where = 'in'; this.view = 'in'; this.walk = null; this.walkingTo = null;
       const b = this.interior.bounds;
-      this.interior.scene.add(this.kiri.group); this.kiri.group.scale.setScalar(1.05);
-      this.kiri.group.position.set(b.x1 - 0.3, 0, this.interior.D * 0.12); this.kiri.faceYaw = -Math.PI / 2;
+      this.ch.forEach((h, i) => {
+        if (this.online && h.i !== this.meIdx) return;
+        this.interior.scene.add(h.c.group); h.c.group.scale.setScalar(1.05); h.walk = null; h.following = false;
+        h.c.group.position.set(b.x1 - 0.3 - i * 0.85, 0, this.interior.D * 0.12 + i * 0.1); h.c.faceYaw = -Math.PI / 2; h.c.play('idle');
+      });
       this.snap = true; this.lkey = null; this.game.audio.play('plop');
     });
   }
   exit(instant) {
     const go = () => {
       this.where = 'out'; this.view = 'out'; this.walk = null; this.walkingTo = null;
-      this.scene.add(this.kiri.group); this.kiri.group.scale.setScalar(CH);
-      const t = this.truck; this.kiri.group.position.set(TRUCK_AT.x - t.boxX, 0, TRUCK_AT.z + t.W / 2 + 1.0); this.kiri.faceYaw = 0;
+      const t = this.truck;
+      this.ch.forEach((h, i) => {
+        if (this.online && h.i !== this.meIdx) return;
+        this.scene.add(h.c.group); h.c.group.scale.setScalar(CH); h.walk = null; h.following = false;
+        h.c.group.position.set(TRUCK_AT.x - t.boxX + i * 1.1, 0, TRUCK_AT.z + t.W / 2 + 1.0 + i * 0.3); h.c.faceYaw = 0; h.c.play('idle');
+      });
       this.snap = true; this.lkey = null;
     };
     if (instant) go(); else this.game.ui.fade(go);
@@ -359,13 +413,17 @@ export class Home {
   // What the camera looks at while a panel is open: the truck, Kiri, the kitchen, or Kiri wherever she is.
   focus(mode, cover = 0) {
     if (mode === 'kiri' && this.focusMode !== 'kiri') {
-      this.walk = null; this.walkingTo = null; this.release(); this.kiri.play('idle');
+      const me = this.dressee, other = this.ch[1 - this.dressWho].c;
+      this.walk = null; this.walkingTo = null; this.release(); for (const h of this.ch) { h.c.play('idle'); h.following = false; }
       this.spin = 0; this.spinHold = 1.2;
-      const p = this.kiri.group.position;
-      if (this.where === 'in') { const b = this.interior.bounds; p.set((b.x0 + b.x1) / 2, 0, this.interior.D * 0.12); } // the middle of the kitchen, clear of the walls
+      const p = me.group.position;
+      if (this.where === 'in') { // the middle of the kitchen, clear of the walls; the other chef steps aside
+        const b = this.interior.bounds; p.set((b.x0 + b.x1) / 2, 0, this.interior.D * 0.12);
+        other.group.position.set(b.x0 + 0.35, 0, this.interior.D * 0.12); other.faceYaw = Math.PI / 2;
+      } else if (other.group.position.distanceTo(p) < 1.6) other.group.position.copy(p).add(new THREE.Vector3(1.7, 0, -0.6));
       this.pedestal.position.set(p.x, 0, p.z);
-      this.pedestal.scale.setScalar(this.kiri.group.scale.x / CH);
-      this.kiri.group.parent?.add(this.pedestal); this.pedestal.visible = true;
+      this.pedestal.scale.setScalar(me.group.scale.x / CH);
+      me.group.parent?.add(this.pedestal); this.pedestal.visible = true;
     }
     this.focusMode = mode; this.cover = cover; this.orbit = 0;
     if (mode === 'room') { this.interior.refresh(); this.view = 'in'; }
@@ -375,30 +433,30 @@ export class Home {
   }
   // something was bought: the truck hops, Kiri cheers, a ring of sparkles
   celebrate() {
-    this.hop = 0.6; this.kiri.cheer();
+    this.hop = 0.6; for (const h of this.ch) h.c.cheer();
     this.game.vibrate([12, 40, 22]);
   }
   // Kiri's size in the current outfit (the camera frames it while dressing)
   measureKiri() {
-    const g = this.kiri.group, r = this.kiri.root.rotation.y, y = g.position.y;
-    this.kiri.root.rotation.y = 0; g.position.y = 0.24 * (g.scale.x / CH); g.updateMatrixWorld(true);
-    const b = new THREE.Box3().setFromObject(this.kiri.pet), sz = b.getSize(new THREE.Vector3());
-    this.kiri.root.rotation.y = r; g.position.y = y;
+    const k = this.dressee, g = k.group, r = k.root.rotation.y, y = g.position.y;
+    k.root.rotation.y = 0; g.position.y = 0.24 * (g.scale.x / CH); g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(k.pet), sz = b.getSize(new THREE.Vector3());
+    k.root.rotation.y = r; g.position.y = y;
     return (this.kiriFit = { top: b.max.y, w: Math.max(sz.x, sz.z) });
   }
-  dressChef() { const w = this.game.state.d.wear; this.kiri.dress(w.hat, WARDROBE.apron.find((a) => a.id === w.apron)?.color, w.costume); this.kiriFit = null; }
+  dressChef() { this.ch.forEach((h) => { const w = this.game.state.wearOf(h.i); h.c.dress(w.hat, WARDROBE.apron.find((a) => a.id === w.apron)?.color, w.costume); }); this.kiriFit = null; }
   // trying something on: a quick twirl and a hop so you see it land
-  previewChef(hat, apron, costume) { this.kiri.dress(hat, apron, costume); this.kiriFit = null; this.kiri.cheer(); this.twirl = 0.7; this.spin = 0; this.spinHold = 2.5; }
-  twirlChef() { this.kiri.cheer(); this.twirl = 0.7; this.spin = 0; this.spinHold = 2.5; }
+  previewChef(hat, apron, costume) { this.dressee.dress(hat, apron, costume); this.kiriFit = null; this.twirlChef(); }
+  twirlChef() { this.dressee.cheer(); this.twirl = 0.7; this.spin = 0; this.spinHold = 2.5; }
 
   // ---------------- frame ----------------
   update(dt) {
     if (!this.active) return;
     this.t += dt;
     if (this.game.state.d.tier !== this.tierShown) { this.placeTruck(); this.interior.refresh(); }
-    this.moveKiri(dt);
+    this.moveChefs(dt); this.sendPos(dt);
     const k = this.kiri;
-    k.update(dt, 'idle');
+    for (const h of this.ch) { h.c.update(dt, 'idle'); h.ring.visible = (this.coop || this.online) && this.focusMode !== 'kiri'; }
     this.updateDressing(dt);
     // neighbours wander near their spot, and stop to chat
     for (const n of [...this.npcs, ...this.visitors]) {
@@ -424,7 +482,7 @@ export class Home {
     } else {
       this.interior.update(dt, this.t);
       if (this.focusMode === 'kiri' && this.where === 'in') this.updateCamera(dt, this.interior.camera);
-      else this.interior.updateCamera(this.where === 'in' ? k.group.position.x : 0, dt, this.snap, this.cover);
+      else this.interior.updateCamera(this.where === 'in' ? (this.coop && !this.online ? (k.group.position.x + this.bao.group.position.x) / 2 : this.mine.group.position.x) : 0, dt, this.snap, this.cover);
       this.snap = false;
       this.game.bloom.strength = 0.06; // the bright little kitchen washes out with more
       this.game.renderScene(this.interior.scene, this.interior.camera);
@@ -434,7 +492,7 @@ export class Home {
 
   // the pedestal rises, Kiri steps up and turns; when the wardrobe closes it all sinks away
   updateDressing(dt) {
-    const on = this.focusMode === 'kiri', k = this.kiri, ped = this.pedestal;
+    const on = this.focusMode === 'kiri', k = this.dressee, ped = this.pedestal;
     this.dressK = THREE.MathUtils.clamp(this.dressK + (on ? dt : -dt) * 3.2, 0, 1);
     if (!ped.visible) return;
     const e = this.dressK, back = 1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2); // ease out with a little overshoot
@@ -448,7 +506,7 @@ export class Home {
     }
     // nobody stands between the camera and the pedestal
     const cam = this.view === 'out' ? this.camera.position : null, kp = k.group.position;
-    for (const n of [...this.npcs, ...this.visitors]) {
+    for (const n of [...this.npcs, ...this.visitors, { cust: this.ch[1 - this.dressWho].c }]) {
       let hide = false;
       if (on && cam) {
         const np = n.cust.group.position, ab = kp.clone().sub(cam).setY(0), ap = np.clone().sub(cam).setY(0);
@@ -465,58 +523,102 @@ export class Home {
     if (!on && e === 0) { ped.visible = false; ped.parent?.remove(ped); k.group.position.y = 0; }
   }
 
-  // joystick or keyboard: walk in the direction pushed, relative to the camera
-  steer(dt) {
-    const k = this.kiri, keys = this.game.keys || {};
+  // joystick, keyboard or gamepad: walk in the direction pushed, relative to the camera
+  steer(h, dt) {
+    const k = h.c, g = this.game, keys = (this.online ? g.keys : h.i ? g.keys2 : g.keys) || {};
     let vx = 0, vy = 0, m = 0;
-    if (this.joy && this.joy.m > 0) { vx = this.joy.vx; vy = this.joy.vy; m = this.joy.m; }
-    else if (this.cover === 0 && !this.game.ui?.tab) {
+    if (h.joy && h.joy.m > 0) { vx = h.joy.vx; vy = h.joy.vy; m = h.joy.m; }
+    else if (this.cover === 0 && !g.ui?.tab) {
       vx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0); vy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
       const l = Math.hypot(vx, vy); if (l) { vx /= l; vy /= l; m = 1; }
+      if (!m) { // a gamepad per player (the first one drives Kiri, the second the partner)
+        const pad = navigator.getGamepads?.()?.[this.online ? 0 : h.i];
+        if (pad && (h.i === this.meIdx || this.coop)) { const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0, l2 = Math.hypot(ax, ay); if (l2 > 0.25) { vx = ax / l2; vy = ay / l2; m = Math.min(1, (l2 - 0.25) / 0.6); } }
+      }
     }
     if (!m || this.focusMode === 'kiri') {
-      if (this.steering && !this.joy) { this.steering = false; k.play('idle'); }
+      if (h.steering && !h.joy) { h.steering = false; k.play('idle'); }
       return false;
     }
     const cam = this.view === 'out' ? this.camera : this.interior.camera;
     const f = cam.getWorldDirection(new THREE.Vector3()); f.y = 0; f.normalize();
     const r = new THREE.Vector3(-f.z, 0, f.x);
     const d = r.multiplyScalar(vx).addScaledVector(f, -vy).normalize();
-    this.walk = null; this.walkingTo = null;
+    h.walk = null; if (h.i === this.meIdx) this.walkingTo = null;
     const p = k.group.position;
     p.addScaledVector(d, WALK * (0.35 + 0.75 * m) * dt);
-    this.collide(p);
+    this.collide(p, h);
     k.faceYaw = Math.atan2(d.x, d.z);
-    if (!this.steering || k.current !== k.actions.walk) { this.steering = true; k.play('walk'); }
+    if (!h.steering || k.current !== k.actions.walk) { h.steering = true; k.play('walk'); }
     this.pan.set(0, 0, 0);
     return true;
   }
 
-  moveKiri(dt) {
-    if (this.steer(dt)) return;
-    const k = this.kiri, w = this.walk;
-    if (!w) return;
-    const p = k.group.position, d = w.target.clone().sub(p); d.y = 0;
-    const dist = d.length();
-    if (dist < 0.08) { this.arrive(); return; }
-    d.normalize();
-    const step = Math.min(dist, WALK * dt);
-    const before = p.clone();
-    p.addScaledVector(d, step);
-    this.collide(p);
-    k.faceYaw = Math.atan2(d.x, d.z);
-    // blocked by something: give up once we stop making progress
-    const moved = p.distanceTo(before);
-    w.stuck = moved < step * 0.25 ? w.stuck + dt : 0;
-    if (w.stuck > 0.35) this.arrive(dist < 1.6);
+  moveChefs(dt) {
+    for (const h of this.ch) {
+      if (this.online && h.i !== this.meIdx) { this.remoteMove(h, dt); continue; }
+      if (!this.online && h.i === 1 && !this.coop && !h.walk) { this.follow(h, dt); continue; }
+      if (this.steer(h, dt)) continue;
+      const k = h.c, w = h.walk;
+      if (!w) continue;
+      const p = k.group.position, d = w.target.clone().sub(p); d.y = 0;
+      const dist = d.length();
+      if (dist < 0.08) { this.arrive(h); continue; }
+      d.normalize();
+      const step = Math.min(dist, WALK * dt);
+      const before = p.clone();
+      p.addScaledVector(d, step);
+      this.collide(p, h);
+      k.faceYaw = Math.atan2(d.x, d.z);
+      // blocked by something: give up once we stop making progress
+      const moved = p.distanceTo(before);
+      w.stuck = moved < step * 0.25 ? w.stuck + dt : 0;
+      if (w.stuck > 0.35) this.arrive(h, dist < 1.6);
+    }
   }
-  arrive(reached = true) {
-    const w = this.walk; this.walk = null; this.walkingTo = null;
-    this.kiri.play('idle');
+  // online: the partner's chef goes where their phone says, smoothly, in whichever place they are
+  remoteMove(h, dt) {
+    const m = this.remote, c = h.c; if (!m) return;
+    const scene = m.in ? this.interior.scene : this.scene;
+    if (c.group.parent !== scene) { scene.add(c.group); c.group.scale.setScalar(m.in ? 1.05 : CH); c.group.position.set(m.x, 0, m.z); }
+    const p = c.group.position, to = new THREE.Vector3(m.x, 0, m.z), d = p.distanceTo(to);
+    if (d > 4) p.copy(to); else p.lerp(to, 1 - Math.exp(-dt * 10));
+    c.faceYaw = m.y;
+    const walking = m.w || d > 0.15;
+    if (walking && c.current !== c.actions.walk) c.play('walk'); else if (!walking && c.current === c.actions.walk) c.play('idle');
+  }
+  // and this phone tells the other where its chef is, ten times a second
+  sendPos(dt) {
+    if (!this.online || (this.posT = (this.posT || 0) - dt) > 0) return;
+    this.posT = 0.1;
+    const h = this.ch[this.meIdx], p = h.c.group.position;
+    this.game.net.send('pos', { x: +p.x.toFixed(3), z: +p.z.toFixed(3), y: +h.c.faceYaw.toFixed(3), w: h.c.current === h.c.actions.walk, in: this.where === 'in' });
+  }
+  // playing alone, the partner trots after Kiri and stops a step away
+  follow(h, dt) {
+    if (this.focusMode === 'kiri') return;
+    const k = this.kiri.group.position, c = h.c, p = c.group.position, d = p.distanceTo(k);
+    if (d > (this.where === 'in' ? 6 : 9)) { p.copy(k).add(new THREE.Vector3(0.9, 0, 0.6)); this.collide(p, h); return; } // lost behind something: catch up
+    if (d > 2.0 || (h.following && d > 1.25)) {
+      const tgt = k.clone().addScaledVector(p.clone().sub(k).setY(0).normalize(), 1.1), dir = tgt.sub(p).setY(0);
+      const step = Math.min(dir.length(), WALK * (d > 3.5 ? 1.25 : 0.95) * dt); dir.normalize();
+      p.addScaledVector(dir, step); this.collide(p, h); c.faceYaw = Math.atan2(dir.x, dir.z);
+      if (!h.following || c.current !== c.actions.walk) { h.following = true; c.play('walk'); }
+    } else if (h.following) { h.following = false; c.play('idle'); c.faceYaw = Math.atan2(k.x - p.x, k.z - p.z); }
+  }
+  arrive(h, reached = true) {
+    const w = h.walk; h.walk = null; if (h.i === this.meIdx) this.walkingTo = null;
+    h.c.play('idle');
     if (reached) w?.cb?.();
     else if (w?.cb) w.cb(); // close enough to the place: still do the thing
   }
-  collide(p) {
+  collide(p, h) {
+    // the two chefs don't walk through each other, and in two-player mode they can't drift too far apart
+    if (h) {
+      const o = this.ch[1 - h.i].c.group.position, dx = p.x - o.x, dz = p.z - o.z, dd = Math.hypot(dx, dz);
+      if (dd < 0.75 && dd > 1e-4) { p.x = o.x + dx / dd * 0.75; p.z = o.z + dz / dd * 0.75; }
+      if (this.coop && this.where === 'out' && dd > MAXSEP) { p.x = o.x + dx / dd * MAXSEP; p.z = o.z + dz / dd * MAXSEP; }
+    }
     if (this.where === 'in') { this.interior.collide(p); return; }
     const r0 = Math.hypot(p.x, p.z);
     if (r0 > RADIUS) { p.x *= RADIUS / r0; p.z *= RADIUS / r0; }
@@ -539,16 +641,23 @@ export class Home {
       dir = new THREE.Vector3(Math.sin(this.orbit - 0.35), 0.42, Math.cos(this.orbit - 0.35)).normalize();
     } else if (this.focusMode === 'kiri') {
       // close up on the pedestal: Kiri in her outfit plus the pedestal fill the free part of the screen
-      const s = this.kiri.group.scale.x / CH, f = this.kiriFit || this.measureKiri();
+      const s = this.dressee.group.scale.x / CH, f = this.kiriFit || this.measureKiri();
       const hv = f.top + 0.06 * s, wv = Math.max(f.w * 1.5, 1.5 * s);
       dist = fit(wv, hv * 1.42);
-      tgt = this.kiri.group.position.clone().setY(hv / 2);
+      tgt = this.dressee.group.position.clone().setY(hv / 2);
       dir = new THREE.Vector3(0, 0.26, 1).normalize();
     } else {
       // free roaming: follow Kiri from above, framing about 8 m across in portrait
       dist = THREE.MathUtils.clamp(4 / (tanV * asp), 13, 24);
       if (asp > 1) dist = 15;
-      tgt = this.kiri.group.position.clone().add(this.pan);
+      tgt = this.mine.group.position.clone().add(this.pan);
+      if (this.coop && !this.online) { // frame both players: aim between them and pull back as they spread out
+        const b = this.bao.group.position, sep = b.clone().sub(tgt).setY(0);
+        tgt.lerp(b, 0.5);
+        const cr = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
+        const sx = Math.abs(sep.dot(cr)), sz = Math.abs(sep.dot(new THREE.Vector3(-cr.z, 0, cr.x)));
+        dist = THREE.MathUtils.clamp(Math.max(dist, fit(sx + 5, sz * 0.75 + 4) * 0.95), dist, 30);
+      }
       dir = new THREE.Vector3(0.18, 0.78, 0.6).normalize();
     }
     this.dist = dist;

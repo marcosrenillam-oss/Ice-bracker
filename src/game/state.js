@@ -12,7 +12,9 @@ function fresh() {
     equip: Object.fromEntries(Object.entries(COSMETICS).map(([k, v]) => [k, v[0].id])),
     tier: 0, signText: 'Wasabi Wagon', talked: {},
     vip: {}, goals: null, buff: null, buffDay: 0, deal: null, dealDay: 0, festivals: 0,
-    wardrobe: { hat: ['band'], apron: ['indigo'], costume: ['none'] }, wear: { hat: 'band', apron: 'indigo', costume: 'none' },
+    wardrobe: { hat: ['band'], apron: ['indigo', 'mint'], costume: ['none'] }, wear: { hat: 'band', apron: 'indigo', costume: 'none' },
+    // the second chef: a partner who plays on the same screen, or follows Kiri around when you play alone
+    wear2: { hat: 'band', apron: 'mint', costume: 'none' }, p2: { model: 'panda', name: 'Bao' }, team: { k: 0, b: 0 },
     stats: { served: 0, earned: 0, bestCombo: 0, days: 0 },
   };
 }
@@ -21,6 +23,11 @@ export class State {
   constructor() {
     const s = loadSave();
     this.d = s ? { ...fresh(), ...s, stats: { ...fresh().stats, ...(s.stats || {}) } } : fresh();
+    this.migrate();
+    if (!this.d.goals) this.rollGoals();
+    this.listeners = new Set();
+  }
+  migrate() {
     if (!this.d.wardrobe) { this.d.wardrobe = fresh().wardrobe; this.d.wear = fresh().wear; }
     if (!this.d.wardrobe.costume) { this.d.wardrobe.costume = ['none']; this.d.wear.costume = 'none'; }
     // older saves: add the new cosmetic categories with their free items
@@ -30,12 +37,14 @@ export class State {
       if (!this.d.equip[k]) this.d.equip[k] = f.equip[k];
     }
     this.d.talked ||= {};
-    if (!this.d.goals) this.rollGoals();
-    this.listeners = new Set();
+    if (!this.d.wear2) { this.d.wear2 = { ...f.wear2 }; this.d.p2 = { ...f.p2 }; if (!this.d.wardrobe.apron.includes('mint')) this.d.wardrobe.apron.push('mint'); }
+    this.d.team ||= { k: 0, b: 0 };
   }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { for (const fn of this.listeners) fn(this.d); }
-  save() { writeSave(this.d); this.emit(); }
+  save() { writeSave(this.d); this.emit(); this.onSave?.(); }
+  // the other phone sent the shared save: take it as ours
+  adopt(d) { this.d = d; this.migrate(); writeSave(this.d); this.emit(); }
   reset() { this.d = fresh(); this.rollGoals(); this.save(); }
 
   get money() { return this.d.money; }
@@ -130,12 +139,23 @@ export class State {
   setBuff(id) { this.d.buff = id; this.d.buffDay = this.d.day; this.save(); }
 
   ownsWear(cat, id) { return this.d.wardrobe[cat].includes(id); }
-  buyWear(cat, id) {
+  buyWear(cat, id, who = 0) {
     const it = WARDROBE[cat].find((x) => x.id === id);
     if (!it || this.ownsWear(cat, id) || this.d.money < it.cost) return false;
-    this.d.money -= it.cost; this.d.wardrobe[cat].push(id); this.d.wear[cat] = id; if (cat !== 'costume') this.d.wear.costume = 'none'; this.save(); return true;
+    this.d.money -= it.cost; this.d.wardrobe[cat].push(id); const w = this.wearOf(who); w[cat] = id; if (cat !== 'costume') w.costume = 'none'; if (who) this.d.p2.t = Date.now(); this.save(); return true;
   }
-  wear(cat, id) { if (!this.ownsWear(cat, id)) return false; this.d.wear[cat] = id; if (cat !== 'costume') this.d.wear.costume = 'none'; this.save(); return true; }
+  // who: 0 is Kiri, 1 is the partner. The wardrobe is shared, each one wears their own things.
+  wearOf(who = 0) { return who ? this.d.wear2 : this.d.wear; }
+  wear(cat, id, who = 0) { if (!this.ownsWear(cat, id)) return false; const w = this.wearOf(who); w[cat] = id; if (cat !== 'costume') w.costume = 'none'; if (who) this.d.p2.t = Date.now(); this.save(); return true; }
+  setPartner(o) { Object.assign(this.d.p2, o); this.d.p2.name = String(this.d.p2.name || '').trim().slice(0, 12) || 'Bao'; this.d.p2.t = Date.now(); this.save(); }
+  // when two saves meet, the partner keeps the look they chose most recently (only with clothes the shared wardrobe has)
+  mergePartner(o) {
+    if (!o?.p2 || (o.p2.t || 0) <= (this.d.p2.t || 0)) return;
+    this.d.p2 = { ...o.p2 };
+    const w = { ...fresh().wear2 };
+    for (const k of Object.keys(w)) if (o.wear2?.[k] && this.ownsWear(k, o.wear2[k])) w[k] = o.wear2[k];
+    this.d.wear2 = w;
+  }
 
   storyStep() { let i = 0; STORY.forEach((s, k) => { if (this.d.rep >= s.rep && this.d.money >= s.money) i = k; }); return Math.max(i, this.d.storyMax || 0); }
   // reputation "level": every district unlock and a few steps in between

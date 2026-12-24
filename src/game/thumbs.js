@@ -7,7 +7,8 @@ import { Customer } from './customer.js';
 const SIZE = 160;
 const cache = new Map();
 const queue = [];
-let R = null, scene, cam, kiri, busy = false;
+let R = null, scene, cam, busy = false;
+const chefs = {};
 
 function setup() {
   R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -17,13 +18,18 @@ function setup() {
   scene.add(new THREE.HemisphereLight('#FFFFFF', '#B9A58A', 2.0));
   const sun = new THREE.DirectionalLight('#FFF3DC', 2.2); sun.position.set(2, 4, 3); scene.add(sun);
   cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
-  kiri = new Customer({ model: 'fox', apron: true, unique: true, hat: 'band', outfit: '#2B4C7E', scale: 1 });
-  kiri.mixer.setTime(0.2);
-  scene.add(kiri.group);
+}
+// one model per animal (Kiri is the fox; the partner can be any of a few)
+function chef(model) {
+  if (!chefs[model]) { const c = (chefs[model] = new Customer({ model, apron: true, unique: true, hat: 'band', outfit: '#2B4C7E', scale: 1 })); c.mixer.setTime(0.2); }
+  for (const k in chefs) chefs[k].group.removeFromParent();
+  scene.add(chefs[model].group);
+  return chefs[model];
 }
 
-function shoot({ hat, apron, costume }) {
+function shoot({ hat, apron, costume, model = 'fox' }) {
   if (!R) setup();
+  const kiri = chef(model);
   kiri.dress(hat, apron, costume);
   kiri.group.rotation.y = 0.45;
   kiri.group.updateMatrixWorld(true);

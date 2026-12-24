@@ -1,5 +1,6 @@
 // HTML interface: the home's top bar, ⋯ menu and panels, chats with neighbours, the drive HUD, the end-of-day summary, pause and toasts.
 import { thumb } from '../game/thumbs.js';
+import { LOOKS } from '../game/looks.js';
 import { HAPTIC } from '../engine/haptics.js';
 import './style.css';
 import { RECIPES, INGREDIENTS, DISTRICTS, UPGRADES, COSMETICS, COSMETIC_TABS, ROOM_CATS, TRUCK_TIERS, VIPS, VIP_GIFTS, districtById, WARDROBE, BUFFS, STORY, isFestivalDay } from '../game/data.js';
@@ -21,6 +22,8 @@ const ICON = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
   star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor"/>',
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/>',
+  duo: '<circle cx="8.5" cy="8" r="3.2" fill="currentColor"/><circle cx="16" cy="9" r="2.7" fill="currentColor"/><path d="M2.5 19.5c.4-3.6 2.9-5.8 6-5.8s5.6 2.2 6 5.8zM14.6 14.2c.5-.2 1-.2 1.4-.2 2.7 0 4.8 1.9 5.2 5.5h-4.4c-.2-2.2-1-4-2.2-5.3z" fill="currentColor"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-1.3-1-1.7-1-2.8 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="7.5" cy="11" r="1.5" fill="currentColor"/><circle cx="10" cy="7" r="1.5" fill="currentColor"/><circle cx="15" cy="7.5" r="1.5" fill="currentColor"/>',
   horn: '<path d="M4 10v4h3l6 4V6L7 10z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 const svg = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
@@ -35,6 +38,8 @@ const THEME_ART = {
 };
 
 // Where each district sits on the coast map (percent of the map box).
+// animals the partner can be (all Kenney Cube Pets)
+const PARTNERS = [['panda', 'Panda'], ['cat', 'Gato'], ['dog', 'Perro'], ['penguin', 'Pingüino'], ['koala', 'Koala'], ['tiger', 'Tigre'], ['chick', 'Pollito'], ['monkey', 'Mono'], ['bunny', 'Conejo']];
 const MAP_PINS = { parque: [24, 62], puerto: [70, 50], campus: [30, 26], playa: [80, 80], festival: [52, 40], neon: [62, 14] };
 const MENU = [['route', 'Ruta', 'route'], ['truck', 'Camión', 'truck'], ['market', 'Mercado', 'market'], ['book', 'Recetas', 'book'], ['diary', 'Diario', 'diary'], ['settings', 'Ajustes', 'gear']];
 const TITLES = { route: 'Ruta del día', truck: 'Tu camión', market: 'Mercado', book: 'Recetario', diary: 'Diario' };
@@ -50,6 +55,7 @@ export class UI {
           <div class="pill day"><span>Día</span><b></b></div>
           <div class="pill money">${coin}<b></b></div>
           <div class="pill rep">${svg('star')}<b></b></div>
+          <button class="pill duo" aria-label="Jugar con otro móvil">${svg('duo')}<span></span></button>
           <button class="pill icon more" aria-label="Menú" aria-expanded="false" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/></svg></button>
         </header>
         <nav class="menu hidden" role="menu">${MENU.map(([k, n, ic]) => `<button role="menuitem" data-open="${k}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>
@@ -67,21 +73,97 @@ export class UI {
       </div>
       <div class="modal hidden"></div>
       <div class="toasts"></div>
-      <div class="fader"></div>`);
+      <div class="fader"></div>
+      <div class="rotate" role="alert"><div class="phone"><i></i></div><b>Gira el móvil</b><span>Wasabi Wagon se juega en horizontal</span></div>`);
     this.$ = (q) => root.querySelector(q);
     this.hub = this.$('.hub');
     this.$('.more').addEventListener('click', () => { this.click(); this.toggleMenu(); });
+    this.$('.duo').addEventListener('click', () => { this.click(); this.netMenu(); });
+    this.game.net.onStatus(() => { this.refreshDuo(); if (this.netOpen) this.netMenu(true); });
+    this.refreshDuo();
     this.$('.menu').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (!b) return; this.click(); this.toggleMenu(false); if (b.dataset.open === 'settings') this.settings(); else this.open(b.dataset.open); });
     this.$('.pclose').addEventListener('click', () => { this.click(); this.closePanel(); });
     this.$('.horn').addEventListener('click', () => this.game.drive.honk());
     this.$('.skip').addEventListener('click', () => { this.click(); this.game.skipDrive(); });
     this.$('.panel .sheet-body').addEventListener('click', (e) => this.onSheetClick(e));
-    this.$('.panel .sheet-body').addEventListener('change', (e) => { if (e.target.name === 'signtext') this.saveSign(e.target.value); });
-    this.$('.panel .sheet-body').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.name === 'signtext') { e.target.blur(); } });
+    this.$('.panel .sheet-body').addEventListener('change', (e) => {
+      if (e.target.name === 'signtext') this.saveSign(e.target.value);
+      if (e.target.name === 'p2name') { this.state.setPartner({ name: e.target.value }); this.refreshDuo(); this.rerender(); this.toast(`Ahora se llama ${this.state.d.p2.name}`); }
+    });
+    this.$('.panel .sheet-body').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.name === 'signtext' || e.target.name === 'p2name')) { e.target.blur(); } });
     this.state.on(() => this.refreshTop());
     this.showHub();
     setTimeout(() => this.$('.walktip').classList.add('gone'), 6000);
     if (this.state.d.tutorial && this.state.d.day === 1) setTimeout(() => this.intro(), 400);
+    else this.askLook(900);
+  }
+  // ---------------- playing with a second phone ----------------
+  refreshDuo() {
+    const b = this.$('.duo'); if (!b) return;
+    const n = this.game.net, on = n.on, wait = n.status === 'waiting' || n.status === 'joining';
+    b.classList.toggle('on', on); b.classList.toggle('wait', wait);
+    const partner = n.me ? 'Kiri' : this.state.d.p2.name;
+    b.querySelector('span').textContent = on ? partner : wait ? '…' : '';
+    b.setAttribute('aria-label', on ? `Jugando con ${partner}` : 'Jugar con otro móvil');
+    this.$('.walktip').textContent = 'Toca para ir o desliza para moverte';
+  }
+  netJoined() {
+    this.close(); this.netOpen = false; this.refreshDuo();
+    const n = this.game.net, d = this.state.d;
+    this.toast(`¡Conectados! Partida de los dos: día ${d.day}`);
+    this.game.audio.play('goal'); this.game.vibrate(HAPTIC.success);
+    if (this.home) { this.home.dressWho = n.me; this.home.dressChef(); }
+  }
+  netMenu(refresh) {
+    const n = this.game.net, st = this.state, me = n.me, p2 = st.d.p2.name;
+    this.netOpen = true;
+    const share = `<p class="note">La partida es de los dos: al conectaros se queda la que haya llegado más lejos y todo lo que hagáis se guarda en los dos móviles. Si juegas solo, sigues avanzando la misma partida.</p>`;
+    let body;
+    if (n.on) body = `<div class="netok"><i></i><b>Jugando con ${me ? 'Kiri' : escapeHtml(p2)}</b></div>
+      <p class="lead">${me ? `Tú eres ${escapeHtml(p2)}. Kiri decide cuándo salir a vender; cada uno cocina en su tabla.` : `Tú eres Kiri. Cuando salgas a vender, ${escapeHtml(p2)} viene contigo y cocina en la otra tabla.`}</p>
+      <button class="cta ghost" data-n="leave">Desconectar</button>`;
+    else if (n.status === 'waiting') body = `<p class="lead">Dile a la otra persona que toque <b>Unirme</b> en su móvil y escriba este código:</p>
+      <div class="netcode">${[...n.info].map((c) => `<b>${c}</b>`).join('')}</div><p class="netwait"><i></i>Esperando…</p>
+      <button class="cta ghost" data-n="cancel">Cancelar</button>`;
+    else if (n.status === 'joining') body = `<p class="netwait"><i></i>Conectando con ${n.info}…</p><button class="cta ghost" data-n="cancel">Cancelar</button>`;
+    else {
+      const last = this.game.settings.lastCode;
+      body = `${n.status === 'error' || n.status === 'lost' ? `<p class="neterr">${n.status === 'lost' ? 'Se perdió la conexión.' : escapeHtml(n.info)}</p>` : ''}
+        <button class="cta" data-n="host">Abrir mi camión <small>yo soy Kiri</small></button>
+        <div class="netjoin"><input name="netcode" maxlength="4" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" value="${last || ''}"><button class="cta" data-n="join">Unirme</button></div>
+        ${share}`;
+    }
+    const html = `<h1>Jugar con otro móvil</h1>${body}${n.on ? '' : '<button class="cta ghost" data-n="close">Cerrar</button>'}`;
+    const m = this.modal(html, (b) => {
+      const a = b.dataset.n; if (!a) return;
+      this.click();
+      if (a === 'host') n.host();
+      else if (a === 'join') n.join(m.querySelector('input[name=netcode]')?.value);
+      else if (a === 'cancel' || a === 'leave') n.leave();
+      else if (a === 'close') { this.netOpen = false; this.close(); }
+    });
+    const inp = m.querySelector('input[name=netcode]');
+    if (inp) { inp.addEventListener('input', () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); }); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') n.join(inp.value); }); }
+    if (!refresh) m.querySelector('.card').classList.add('pop');
+  }
+  // ---------------- visual style ----------------
+  // once, at home with nothing else open: show off the new looks
+  askLook(ms) {
+    setTimeout(() => {
+      if (this.game.settings.lookAsked) return;
+      if (this.game.mode !== 'garage' || !this.$('.modal').classList.contains('hidden') || this.tab) return this.askLook(4000);
+      this.lookPicker(true);
+    }, ms);
+  }
+  lookPicker(first) {
+    const g = this.game, cur = g.looks.id;
+    const shots = g.lookShots?.() || {};
+    const cards = LOOKS.map((l) => `<button class="lookcard ${l.id === cur ? 'on' : ''}" data-look="${l.id}">${shots[l.id] ? `<img src="${shots[l.id]}" alt="">` : `<i class="lk lk-${l.id}"></i>`}<b>${l.name}${l.id === 'ukiyo' ? ' <em>nuevo</em>' : ''}</b><span>${l.desc}</span></button>`).join('');
+    this.modal(`<h1>${first ? 'Estrena estilo' : 'Estilo visual'}</h1><p class="lead">${first ? 'Wasabi Wagon tiene un aspecto nuevo. Toca uno para verlo en el juego; puedes cambiarlo cuando quieras en Ajustes.' : 'Toca uno para verlo en el juego.'}</p>
+      <div class="lookgrid">${cards}</div><button class="cta" data-a="ok">Me quedo con este</button>`, (b, m) => {
+      if (b.dataset.look) { g.setLook(b.dataset.look); this.click(); m.querySelectorAll('.lookcard').forEach((x) => x.classList.toggle('on', x === b)); return; }
+      if (b.dataset.a === 'ok') { this.click(); g.setSettings({ lookAsked: true }); this.close(); }
+    });
   }
   click() { this.game.audio.unlock(); this.game.audio.play('tap'); this.game.vibrate(HAPTIC.tap); }
   get home() { return this.game.home; }
@@ -110,6 +192,7 @@ export class UI {
     this.dropPreview();
     this.$('.talk').classList.add('hidden'); this.$('.choice').classList.add('hidden');
     this.tab = tab; if (sub) this.subTab = sub;
+    if (tab === 'truck' && this.subTab === 'kiri' && this.game.net.on && !this.home?.focusMode?.startsWith('kiri')) this.home.dressWho = this.home.meIdx;
     const p = this.$('.panel'); p.classList.remove('hidden'); p.dataset.tab = tab;
     this.$('.phead h1').textContent = TITLES[tab];
     this.renderSheet(); this.applyFocus();
@@ -157,12 +240,12 @@ export class UI {
     clearTimeout(this.choiceT); this.choiceT = setTimeout(() => c.classList.add('hidden'), 6000);
   }
   // A chat with a neighbour or a regular. Neighbours with a tip today offer it.
-  talk(kind, who, done) {
+  talk(kind, who, done, me = 0) {
     const st = this.state, t = this.$('.talk');
     const tips = st.tipPair(), buff = st.buff();
     const count = (st.d.talked[who.id] = (st.d.talked[who.id] || 0) + 1);
     let text, btns = `<button data-t="bye" class="cta ghost">¡Hasta luego!</button>`;
-    if (kind === 'vip') { text = `${who.line} ¡Gracias por venir a mi barrio, Kiri!`; }
+    if (kind === 'vip') { text = `${who.line} ¡Gracias por venir a mi barrio, ${me ? escapeHtml(st.d.p2.name) : 'Kiri'}!`; }
     else if (!buff && tips.includes(who.id)) {
       const b = BUFFS.find((x) => x.id === who.buff);
       text = `${who.lines[0]} Te doy un consejo para hoy: <b>${b.name}</b>. ${b.desc}.`;
@@ -234,15 +317,18 @@ export class UI {
       const wc = this.wearCat || 'costume';
       const cats = [['costume', 'Disfraces'], ['hat', 'Sombreros'], ['apron', 'Delantales']];
       const wseg = `<div class="seg wseg">${cats.map(([id, n]) => `<button data-wcat="${id}" class="${wc === id ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-      const cur = st.d.wear;
+      const who = this.home.dressWho, cur = st.wearOf(who), p2 = st.d.p2, model = who ? p2.model : 'fox';
+      const chefs = `<div class="seg chefs">${[['0', 'Kiri'], ['1', p2.name]].map(([i, n]) => `<button data-chef="${i}" class="${+i === who ? 'on' : ''} c${i}">${escapeHtml(n)}</button>`).join('')}</div>`;
+      const partner = who ? `<div class="partner"><label class="signedit"><span>Nombre</span><input name="p2name" maxlength="12" value="${escapeHtml(p2.name)}" autocomplete="off" enterkeyhint="done"></label>
+        <div class="animals">${PARTNERS.map(([m, n]) => `<button data-animal="${m}" class="${p2.model === m ? 'on' : ''}" aria-label="${n}"><img class="thumb ${thumb('pet:' + m, { model: m, hat: 'none', apron: '#2B4C7E', costume: 'none' }) ? 'in' : ''}" data-thumb="pet:${m}" alt="" src="${thumb('pet:' + m, { model: m, hat: 'none', apron: '#2B4C7E', costume: 'none' }) || ''}"><span>${n}</span></button>`).join('')}</div></div>` : '';
       const items = WARDROBE[wc].map((it) => {
         const own = st.ownsWear(wc, it.id), eq = cur[wc] === it.id && (wc === 'costume' || cur.costume === 'none'), prev = this.preview?.cat === 'w_' + wc && this.preview.id === it.id;
         let pic;
         if (wc === 'apron') pic = `<i class="sw apronsw" style="background:${it.color}"></i>`;
         else {
           const apronC = WARDROBE.apron.find((a) => a.id === cur.apron)?.color || '#2B4C7E';
-          const key = wc === 'costume' && it.id === 'none' ? `costume:none:${cur.hat}:${cur.apron}` : `${wc}:${it.id}`;
-          const look = wc === 'costume' ? { hat: cur.hat, apron: apronC, costume: it.id } : { hat: it.id, apron: '#2B4C7E', costume: 'none' };
+          const key = (wc === 'costume' && it.id === 'none' ? `costume:none:${cur.hat}:${cur.apron}` : `${wc}:${it.id}`) + ':' + model;
+          const look = wc === 'costume' ? { model, hat: cur.hat, apron: apronC, costume: it.id } : { model, hat: it.id, apron: '#2B4C7E', costume: 'none' };
           const src = thumb(key, look);
           pic = `<img class="thumb ${src ? 'in' : ''}" data-thumb="${key}" alt="" ${src ? `src="${src}"` : ''}>`;
         }
@@ -250,8 +336,8 @@ export class UI {
       }).join('');
       const pv = this.preview && this.preview.cat?.startsWith('w_') ? WARDROBE[this.preview.cat.slice(2)].find((x) => x.id === this.preview.id) : null;
       const foot = pv && !st.ownsWear(this.preview.cat.slice(2), pv.id) ? `<button class="cta buywear" ${st.money < pv.cost ? 'disabled' : ''}>Comprar ${pv.name} <small>${coin}${pv.cost}</small></button>`
-        : `<p class="note">${wc === 'costume' ? 'Toca un disfraz para probártelo. Arrastra sobre Kiri para darle la vuelta.' : 'Con un disfraz puesto no se ven el sombrero ni el delantal.'}</p>`;
-      return `${seg}${wseg}${foot}<div class="grid wgrid">${items}</div>`;
+        : `<p class="note">${wc === 'costume' ? `Toca un disfraz para probártelo. Arrastra sobre ${who ? escapeHtml(p2.name) : 'Kiri'} para darle la vuelta. El armario es de los dos.` : 'Con un disfraz puesto no se ven el sombrero ni el delantal.'}</p>`;
+      return `${seg}${chefs}${partner}${wseg}${foot}<div class="grid wgrid">${items}</div>`;
     }
     if (sub === 'upg') {
       const rows = Object.entries(UPGRADES).map(([id, u]) => {
@@ -339,16 +425,19 @@ export class UI {
     if (t.dataset.district) { if (t.classList.contains('locked')) { g.audio.play('error'); const x = districtById(t.dataset.district); this.toast(x.festival && st.d.rep >= x.rep ? `Solo en días de festival (día ${nextFest(st.d.day)})` : `Necesitas ${x.rep} de reputación`); return; } this.click(); this.selDistrict = t.dataset.district; this.rerender(); return; }
     if (t.dataset.wear) {
       const [cat, id] = t.dataset.wear.split(':');
-      if (st.ownsWear(cat, id)) { st.wear(cat, id); home.dressChef(); home.twirlChef(); this.preview = null; g.audio.play('plop'); g.vibrate(HAPTIC.place); }
+      const who = home.dressWho;
+      if (st.ownsWear(cat, id)) { st.wear(cat, id, who); home.dressChef(); home.twirlChef(); this.preview = null; g.audio.play('plop'); g.vibrate(HAPTIC.place); }
       else {
         this.preview = { cat: 'w_' + cat, id };
-        const w = { ...st.d.wear, [cat]: id }; if (cat !== 'costume') w.costume = 'none';
+        const w = { ...st.wearOf(who), [cat]: id }; if (cat !== 'costume') w.costume = 'none';
         home.previewChef(w.hat, WARDROBE.apron.find((a) => a.id === w.apron).color, w.costume); this.click();
       }
       this.rerender(); return;
     }
-    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id)) { home.dressChef(); home.twirlChef(); g.vibrate(HAPTIC.success); g.audio.play('buy'); this.toast('¡A Kiri le queda genial!'); this.preview = null; } this.rerender(); return; }
+    if (t.classList.contains('buywear')) { const p = this.preview, cat = p?.cat.slice(2); if (p && st.buyWear(cat, p.id, home.dressWho)) { home.dressChef(); home.twirlChef(); g.vibrate(HAPTIC.success); g.audio.play('buy'); this.toast(`¡A ${home.dressWho ? st.d.p2.name : 'Kiri'} le queda genial!`); this.preview = null; } this.rerender(); return; }
     if (t.dataset.go) { this.click(); g.audio.unlock(); this.closePanel(); g.startDay(t.dataset.go); return; }
+    if (t.dataset.chef != null) { this.click(); this.dropPreview(); home.setDressee(+t.dataset.chef); this.rerender(); return; }
+    if (t.dataset.animal) { this.click(); st.setPartner({ model: t.dataset.animal }); home.setPartnerModel(t.dataset.animal); g.vibrate(HAPTIC.place); this.rerender(); return; }
     if (t.dataset.wcat) { this.click(); this.dropPreview(); this.wearCat = t.dataset.wcat; this.rerender(); return; }
     if (t.dataset.sub) { this.click(); this.dropPreview(); this.subTab = t.dataset.sub; this.rerender(); this.applyFocus(); return; }
     if (t.dataset.room) { this.click(); this.dropPreview(); this.roomTab = t.dataset.room; this.rerender(); return; }
@@ -386,7 +475,7 @@ export class UI {
         <li><b>Forma, enrolla o corta</b>: toca la tabla o desliza el dedo.</li>
         <li><b>Toca el plato</b> en la barra para servirlo antes de que se canse.</li>
       </ol>
-      <button class="cta" data-a="go">Abrir el primer día</button>`, (b) => { this.click(); this.close(); });
+      <button class="cta" data-a="go">Abrir el primer día</button>`, (b) => { this.click(); this.close(); this.askLook(300); });
   }
 
   summary(s) {
@@ -401,6 +490,7 @@ export class UI {
         <div><span>Ventas y propinas</span><b>${coin}${s.earned}</b></div>
         ${s.drive ? `<div><span>Monedas en la carretera</span><b>${coin}${s.drive.coins}</b></div>` : ''}
         <div><span>Mejor combo</span><b>x${s.bestCombo}</b></div>
+        ${s.team ? `<div class="team"><span>Platos de cada uno</span><b><em class="c0">Kiri ${s.team[0]}</em><em class="c1">${escapeHtml(this.state.d.p2.name)} ${s.team[1]}</em></b></div>` : ''}
         <div><span>Reputación</span><b class="${s.rep >= 0 ? 'up' : 'down'}">${s.rep >= 0 ? '+' : ''}${s.rep}</b></div>
       </div>
       ${s.festival ? `<p class="festline ${s.festival.won ? 'won' : ''}">${svg('lantern')}<span>${s.festival.won ? `¡Has ganado el festival! ${s.festival.you} contra ${s.festival.them}. Premio: ${coin}150 y +8 de reputación.` : `El camión rojo vendió más (${s.festival.them} contra ${s.festival.you}). ¡En el próximo festival!`}</span></p>` : ''}
@@ -410,7 +500,7 @@ export class UI {
 
   pauseMenu() {
     if (this.game.mode !== 'service') return;
-    this.game.service.paused = true;
+    this.game.service.paused = !this.game.net.on; // playing together, the day doesn't stop
     this.settings(true);
   }
   settings(inGame = false) {
@@ -420,14 +510,16 @@ export class UI {
       <label class="set"><span>Efectos</span><input type="range" min="0" max="1" step="0.05" value="${s.sound}" data-k="sound"></label>
       <label class="set"><span>Música</span><input type="range" min="0" max="1" step="0.05" value="${s.music}" data-k="music"></label>
       <div class="set"><span>Vibración</span><button class="toggle ${s.vibrate ? 'on' : ''}" data-a="vib">${s.vibrate ? 'Sí' : 'No'}</button></div>
+      <div class="set"><span>Estilo</span><button class="toggle wide" data-a="look">${LOOKS.find((l) => l.id === this.game.looks.id)?.name}</button></div>
       <div class="set"><span>Calidad</span><div class="seg small">${q.map((x) => `<button data-q="${x}" class="${s.quality === x ? 'on' : ''}">${qn[x]}</button>`).join('')}</div></div>
       <button class="cta" data-a="close">${inGame ? 'Seguir cocinando' : 'Hecho'}</button>
-      ${inGame ? '<button class="cta ghost" data-a="quit">Cerrar el puesto ya</button>' : '<button class="cta ghost danger" data-a="reset">Borrar partida</button>'}`, (b, m) => {
+      ${inGame ? (this.game.net.isGuest ? '' : '<button class="cta ghost" data-a="quit">Cerrar el puesto ya</button>') : '<button class="cta ghost danger" data-a="reset">Borrar partida</button>'}`, (b, m) => {
       const a = b.dataset.a;
+      if (a === 'look') { this.click(); if (inGame) this.game.service.paused = false; this.lookPicker(); return; }
       if (b.dataset.q) { this.game.setSettings({ quality: b.dataset.q }); m.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b)); return; }
       if (a === 'vib') { this.game.setSettings({ vibrate: !s.vibrate }); b.classList.toggle('on', s.vibrate); b.textContent = s.vibrate ? 'Sí' : 'No'; return; }
       if (a === 'close') { this.click(); this.close(); if (inGame) this.game.service.paused = false; return; }
-      if (a === 'quit') { this.close(); const sv = this.game.service; sv.paused = false; sv.closing = true; sv.time = Math.max(sv.time, 150); sv.customers.forEach((c) => { if (!c.leaving) sv.leave(c, false); }); return; }
+      if (a === 'quit') { this.close(); const sv = this.game.service; sv.paused = false; sv.time = Math.max(sv.time, 150); sv.emit({ t: 'closing' }); sv.customers.forEach((c) => { if (!c.leaving) sv.emit({ t: 'lost', c: c.id }); }); return; }
       if (a === 'reset') {
         if (b.dataset.sure) { this.state.reset(); this.game.truck.apply(this.state.look()); this.home.interior.refresh(); this.home.dressChef(); this.close(); this.showHub(); this.toast('Partida nueva'); return; }
         b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar todo';

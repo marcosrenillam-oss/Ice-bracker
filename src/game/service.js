@@ -3,7 +3,7 @@
 // The counter is laid out in screen space so it fits any phone; hits are tested against screen rects.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { RECIPES, INGREDIENTS, DAY_SECONDS, districtById, upg, VIPS, VIP_GIFTS, matchRecipe, isPartialOf, BUFFS } from './data.js';
+import { RECIPES, INGREDIENTS, DAY_SECONDS, districtById, upg, VIPS, VIP_GIFTS, matchRecipe, isPartialOf, BUFFS, SPECIES, OUTFITS, HATS } from './data.js';
 import { Truck } from './truck.js';
 import { mat, piece, dish, rollLog, fishBlock } from './food.js';
 import { woodTex, bambooTex, radialTex } from './tex.js';
@@ -20,6 +20,7 @@ const M = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.pos
 const rb = (w, h, d, r, s = 3) => new RoundedBoxGeometry(w, h, d, s, r);
 const ease = (k) => 1 - Math.pow(1 - k, 3);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Service {
   constructor(game) {
@@ -56,36 +57,10 @@ export class Service {
     // stations: Kenney low-poly kitchenware where it exists, flat-shaded simple shapes where it doesn't
     const flat = (c, o = {}) => mat(c, { flatShading: true, ...o });
     const kb = (key, sc, rot = 0) => { const o = model(key, null, sc); o.rotation.y = rot; o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
-    this.board = new THREE.Group(); s.add(this.board);
-    const bw = 0.9, bs = bw / 0.84; // the Japanese board, turned long side across
-    this.board.add(kb('food/cutting-board-japanese', bs, Math.PI / 2));
-    const bTop = 0.08 * bs;
-    this.mat = new THREE.Group(); this.mat.position.y = bTop; this.board.add(this.mat);
-    const bt = bambooTex(); bt.repeat.set(1, 1);
-    this.matMesh = M(rb(0.62, 0.012, 0.4, 0.005, 1), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.7 }), 0, 0.006, 0); this.mat.add(this.matMesh);
-    this.content = new THREE.Group(); this.content.position.y = bTop + 0.013; this.board.add(this.content);
-    this.knife = new THREE.Group(); this.board.add(this.knife);
-    const cleaver = kb('food/cooking-knife-chopping', 0.8); cleaver.rotation.set(-Math.PI / 2, 0, 0); cleaver.position.x = 0.04; this.knife.add(cleaver);
-    this.knifeRest = new THREE.Vector3(0.36, bTop + 0.02, 0.02); this.knifeRot = new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2); this.knife.position.copy(this.knifeRest); this.knife.rotation.copy(this.knifeRot);
-    this.boardBase = bw;
-
-    // rice: a pot of steaming rice with a paddle
-    this.rice = new THREE.Group(); s.add(this.rice);
-    this.rice.add(kb('food/pot', 0.5, Math.PI / 2));
-    const mound = M(new THREE.SphereGeometry(0.145, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), flat('#FFFDF6', { roughness: 0.8 }), 0, 0.15, 0); mound.scale.y = 0.42; this.rice.add(mound);
-    const paddle = new THREE.Group(); paddle.position.set(0.07, 0.17, 0.02); paddle.rotation.z = -0.7; this.rice.add(paddle);
-    paddle.add(M(new THREE.BoxGeometry(0.03, 0.2, 0.012), flat('#E2BE84'), 0, 0.1, 0));
-    paddle.add(M(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 7), flat('#E2BE84'), 0, 0, 0));
-    this.riceGlow = mat('#A6D13A', { emissive: '#A6D13A', emissiveIntensity: 0.8 });
-    this.rice.add(M(new THREE.SphereGeometry(0.014, 6, 4), this.riceGlow, 0, 0.09, 0.17));
-    const riceBowl = piece('rice'); riceBowl.position.set(0, 0.24, 0); riceBowl.visible = false; this.rice.add(riceBowl);
-    this.riceBase = 0.41;
-
-    // nori sheets stacked on a wooden plate
-    this.nori = new THREE.Group(); s.add(this.nori);
-    this.nori.add(kb('food/plate-rectangle', 0.44));
-    for (let i = 0; i < 6; i++) { const n = piece('nori'); n.position.y = 0.05 + i * 0.012; n.rotation.y = (i % 2 ? 1 : -1) * 0.05; this.nori.add(n); }
-    this.noriBase = 0.38;
+    // one cooking station per player: board, rice pot and nori. Alone you use the first; two players get one each.
+    this.boardBase = 0.9; this.riceBase = 0.41; this.noriBase = 0.38;
+    this.stations = [this.buildStation(0, kb, flat), this.buildStation(1, kb, flat)];
+    this.S = this.stations[0];
 
     // green tea: a low-poly iron pot and two cups
     this.tea = new THREE.Group(); s.add(this.tea);
@@ -106,7 +81,7 @@ export class Service {
     // steam puffs over rice cooker and miso
     this.steam = [];
     const sm = new THREE.SpriteMaterial({ map: radialTex('steam', 'rgba(255,255,255,0.9)'), transparent: true, opacity: 0.3, depthWrite: false });
-    for (let i = 0; i < 10; i++) { const p = new THREE.Sprite(sm.clone()); p.userData.t = i / 10; p.userData.host = i % 2 ? 'miso' : 'rice'; s.add(p); this.steam.push(p); }
+    for (let i = 0; i < 12; i++) { const p = new THREE.Sprite(sm.clone()); p.userData.t = i / 12; p.userData.host = ['rice0', 'miso', 'rice1'][i % 3]; s.add(p); this.steam.push(p); }
 
     // little gold sparks for finished dishes and happy customers
     this.sparks = [];
@@ -117,16 +92,46 @@ export class Service {
     this.pass = M(rb(1, 0.06, 0.2, 0.02), new THREE.MeshStandardMaterial({ map: woodTex('#B98552', 'pass'), roughness: 0.6 }), 0, 0, 0); s.add(this.pass);
     this.passBase = 1;
 
-    this.bins = []; // filled in setupBins()
     this.dishGroup = new THREE.Group(); s.add(this.dishGroup);
     this.custGroup = new THREE.Group(); s.add(this.custGroup);
   }
 
+  buildStation(i, kb, flat) {
+    const s = this.scene, S = { i, items: [], made: null, stage: 'assemble', cuts: 0, needCuts: 3, log: null, bins: [], rects: {}, dishes: 0, claim: null };
+    S.board = new THREE.Group(); s.add(S.board);
+    const bw = 0.9, bs = bw / 0.84; // the Japanese board, turned long side across
+    S.board.add(kb('food/cutting-board-japanese', bs, Math.PI / 2));
+    const bTop = 0.08 * bs;
+    S.mat = new THREE.Group(); S.mat.position.y = bTop; S.board.add(S.mat);
+    const bt = bambooTex(); bt.repeat.set(1, 1);
+    S.mat.add(M(rb(0.62, 0.012, 0.4, 0.005, 1), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.7 }), 0, 0.006, 0));
+    S.content = new THREE.Group(); S.content.position.y = bTop + 0.013; S.board.add(S.content);
+    S.knife = new THREE.Group(); S.board.add(S.knife);
+    const cleaver = kb('food/cooking-knife-chopping', 0.8); cleaver.rotation.set(-Math.PI / 2, 0, 0); cleaver.position.x = 0.04; S.knife.add(cleaver);
+    // the knife rests on the outer side of the board
+    S.knifeRest = new THREE.Vector3(i ? -0.36 : 0.36, bTop + 0.02, 0.02); S.knifeRot = new THREE.Euler(-Math.PI / 2, 0, i ? -Math.PI / 2 : Math.PI / 2); S.knife.position.copy(S.knifeRest); S.knife.rotation.copy(S.knifeRot);
+    // rice: a pot of steaming rice with a paddle
+    S.rice = new THREE.Group(); s.add(S.rice);
+    S.rice.add(kb('food/pot', 0.5, Math.PI / 2));
+    const mound = M(new THREE.SphereGeometry(0.145, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), flat('#FFFDF6', { roughness: 0.8 }), 0, 0.15, 0); mound.scale.y = 0.42; S.rice.add(mound);
+    const paddle = new THREE.Group(); paddle.position.set(0.07, 0.17, 0.02); paddle.rotation.z = -0.7; S.rice.add(paddle);
+    paddle.add(M(new THREE.BoxGeometry(0.03, 0.2, 0.012), flat('#E2BE84'), 0, 0.1, 0));
+    paddle.add(M(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 7), flat('#E2BE84'), 0, 0, 0));
+    S.rice.add(M(new THREE.SphereGeometry(0.014, 6, 4), mat('#A6D13A', { emissive: '#A6D13A', emissiveIntensity: 0.8 }), 0, 0.09, 0.17));
+    // nori sheets stacked on a wooden plate
+    S.nori = new THREE.Group(); s.add(S.nori);
+    S.nori.add(kb('food/plate-rectangle', 0.44));
+    for (let k = 0; k < 6; k++) { const n = piece('nori'); n.position.y = 0.05 + k * 0.012; n.rotation.y = (k % 2 ? 1 : -1) * 0.05; S.nori.add(n); }
+    return S;
+  }
+  // run fn with S as the station the cooking code works on
+  on(S, fn) { const prev = this.S; this.S = S; try { return fn(); } finally { this.S = prev; } }
+  dirtyGuides() { for (const S of this.stations) S.guideKey = null; }
+
   setupBins() {
-    for (const b of this.bins) this.scene.remove(b.obj);
-    this.bins = [];
+    for (const S of this.stations) { for (const b of S.bins) this.scene.remove(b.obj); S.bins = []; }
     const ids = this.state.neededIngredients();
-    for (const id of ids) {
+    for (const S of this.act) for (const id of ids) {
       const g = new THREE.Group();
       // a wooden masu box: rim, darker floor, three pieces piled up
       const wood = mat('#D9A86C', { flatShading: true, roughness: 0.7 }), inner = mat('#B98552', { flatShading: true, roughness: 0.8 });
@@ -136,7 +141,7 @@ export class Service {
       const fill = new THREE.Group(); g.add(fill);
       for (let i = 0; i < 3; i++) { const p = piece(id); p.position.set(-0.075 + i * 0.075, 0.045 + (i % 2) * 0.014, (i - 1) * 0.035); p.rotation.y = (i - 1) * 0.3; p.scale.setScalar(1.05); fill.add(p); }
       this.scene.add(g);
-      this.bins.push({ id, obj: g, fill, base: 0.34 });
+      S.bins.push({ id, obj: g, fill, base: 0.34 });
     }
   }
 
@@ -152,17 +157,19 @@ export class Service {
       <div class="combo hidden"><b>x2</b><span>combo</span></div>
       <div class="layer bubbles"></div>
       <div class="layer badges"></div>
-      <div class="guide hidden"></div>
-      <div class="hint hidden"></div>
-      <button class="trash hidden" aria-label="Tirar lo que hay en la tabla"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1.2 12.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 7zm3-3h8l1 2H7l1-2z"/></svg></button>
+      ${[0, 1].map((i) => `<div class="guide g${i} hidden"></div><div class="hint h${i} hidden"></div>
+      <button class="trash t${i} hidden" aria-label="Tirar lo que hay en la tabla"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1.2 12.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 7zm3-3h8l1 2H7l1-2z"/></svg></button>`).join('')}
       <button class="dance" aria-label="Bailar para animar a los clientes"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="16.5" cy="16" r="2.8" fill="currentColor"/></svg><span>Bailar</span><i class="cd"></i></button>
       <div class="layer floaters"></div>
       <div class="banner hidden"></div>`;
     document.getElementById('ui').appendChild(d);
     this.$ = (q) => d.querySelector(q);
     this.$('.pause').addEventListener('click', () => { this.audio.play('tap'); this.game.ui.pauseMenu(); });
-    this.$('.trash').addEventListener('click', () => this.trash());
-    this.$('.dance').addEventListener('click', () => this.dance());
+    for (const S of this.stations) {
+      S.guideEl = this.$('.g' + S.i); S.hintEl = this.$('.h' + S.i); S.trashEl = this.$('.t' + S.i);
+      S.trashEl.addEventListener('click', () => this.perform({ t: 'trash', s: S.i }));
+    }
+    this.$('.dance').addEventListener('click', () => this.perform({ t: 'dance' }));
   }
 
   // ---------------- day lifecycle ----------------
@@ -175,12 +182,26 @@ export class Service {
     this.scene.add(this.backdrop);
     this.game.applyPaint(this.wall.material);
     this.awnMat.map = this.game.truck.awnMat.map; this.awnMat.emissiveMap = this.awnMat.map; this.awnMat.needsUpdate = true;
+    // two players: a second board, rice and nori, and a few more customers
+    this.coop = !!this.game.settings.coop || this.game.net.on;
+    this.custSeq = 0; this.pourSeq = 0; this.syncT = 0;
+    this.act = this.coop ? this.stations : [this.stations[0]];
+    for (const S of this.stations) {
+      const on = this.act.includes(S);
+      S.board.visible = S.rice.visible = S.nori.visible = on;
+      S.items = []; S.made = null; S.stage = 'assemble'; S.cuts = 0; S.log = null; S.dishes = 0; S.seq = 0; S.claim = null; S.content.clear(); S.guideKey = null;
+      if (!on) { S.guideEl.classList.add('hidden'); S.hintEl.classList.add('hidden'); S.trashEl.classList.add('hidden'); }
+    }
+    this.dom.classList.toggle('coop', this.coop);
+    const net = this.game.net;
+    this.dom.classList.toggle('online', net.on); this.dom.classList.toggle('me1', net.on && net.me === 1);
+    if (net.on) setTimeout(() => this.game.ui.toast(`Tu tabla es la de la ${net.me ? 'derecha' : 'izquierda'}. La barra del centro es de los dos`), 700);
     this.setupBins();
     this.miso.visible = this.state.knows('miso');
     // day state
     this.time = 0; this.closing = false; this.ended = false;
     this.customers = []; this.slots = [null, null, null];
-    this.spawnT = 1.2; this.items = []; this.made = null; this.stage = 'assemble'; this.cuts = 0;
+    this.spawnT = 1.2;
     this.tray = []; this.trayMax = upg.tray(this.state.level('tray'));
     this.combo = 0;
     this.stats = { served: 0, lost: 0, earned: 0, tips: 0, bestCombo: 0, rolls: 0, forms: 0, perfect: 0, drinks: 0, rep: 0, vip: null };
@@ -195,13 +216,13 @@ export class Service {
       this.rival.group.visible = true; this.rival.setNight(1);
     } else if (this.rival) this.rival.group.visible = false;
     this.tutorial = st.tutorial && st.day <= 1;
-    this.content.clear(); this.dishGroup.clear(); this.custGroup.clear();
+    this.dishGroup.clear(); this.custGroup.clear();
     this.$('.bubbles').innerHTML = ''; this.$('.floaters').innerHTML = '';
     this.dom.classList.remove('hidden');
     this.active = true; this.paused = false;
     this.audio.setMood(this.district.night ? 'night' : 'day');
     this.layout(this.game.w, this.game.h);
-    this.renderBadges(); this.refreshBoard(); this.updateHud(true);
+    this.renderBadges(); for (const S of this.act) this.on(S, () => this.refreshBoard()); this.updateHud(true);
     const bf = BUFFS.find((b) => b.id === this.buff);
     this.banner(this.district.name, this.festival ? '¡Véndele más que el camión rojo!' : bf ? bf.desc : '¡Puesto abierto!');
     this.audio.play('gong');
@@ -253,6 +274,16 @@ export class Service {
       bins: (n) => n > 5 ? { rows: [-0.6, -0.84], size: n > 8 ? 0.17 : 0.2, gap: n > 8 ? 0.19 : 0.23 } : { rows: [-0.69], size: n > 3 ? 0.21 : 0.28, gap: n > 3 ? 0.235 : 0.32 },
       trash: [0.31, -0.2],
     };
+    // two players: each gets a side of the counter (board, rice, nori and their own boxes); tea, miso and the pass are shared
+    const C = this.coop ? (land ? {
+      tea: [0, -0.27, 0.17], miso: [0, -0.56, 0.17],
+      st: (sx) => ({ board: [0.5 * sx, -0.38, 0.44], rice: [0.93 * sx, -0.22, 0.18], nori: [0.93 * sx, -0.47, 0.18], trash: [0.24 * sx, -0.19], cx: 0.5 * sx }),
+      bins: (n) => n > 5 ? { rows: [-0.66, -0.88], cols: Math.ceil(n / 2), size: 0.15, gap: 0.17 } : { rows: [-0.75], cols: n, size: 0.16, gap: 0.18 },
+    } : {
+      tea: [-0.09, -0.13, 0.15], miso: [0.09, -0.13, 0.15],
+      st: (sx) => ({ board: [0.235 * sx, -0.31, 0.4], rice: [0.37 * sx, -0.5, 0.16], nori: [0.12 * sx, -0.5, 0.16], trash: [0.43 * sx, -0.2], cx: 0.235 * sx }),
+      bins: (n) => { const cols = n > 6 ? 4 : 3, rows = Math.ceil(n / cols), size = cols > 3 ? 0.1 : 0.135; return { rows: rows === 1 ? [-0.7] : [-0.64, -0.775, -0.91].slice(0, rows), cols, size, gap: size + 0.02 }; },
+    }) : null;
 
     // pass, sill, wall, posts and customers line up behind it
     const passY = L.passY; this.passNy = passY;
@@ -305,24 +336,28 @@ export class Service {
     }
     // stations
     const st = (obj, spec, base, hu) => { put(obj, spec[0], spec[1], spec[2], base); return rect(spec[0], spec[1] + 0.03, spec[2] + 0.02, hu); };
-    this.rects.tea = st(this.tea, L.tea, this.teaBase, 0.24);
-    if (this.miso.visible) this.rects.miso = st(this.miso, L.miso, this.misoBase, 0.24); else delete this.rects.miso;
-    const bp = put(this.board, L.board[0], L.board[1], L.board[2], this.boardBase); this.boardScale = bp.s;
-    this.rects.board = rect(L.board[0], L.board[1] + 0.02, L.board[2] + 0.03, L.board[2] * 0.62);
-    this.rects.rice = st(this.rice, L.rice, this.riceBase, 0.3);
-    this.rects.nori = st(this.nori, L.nori, this.noriBase, 0.26);
-    // ingredient boxes, centred rows
-    const nb = this.bins.length, B = L.bins(nb), perRow = Math.ceil(nb / B.rows.length);
-    this.bins.forEach((b, i) => {
-      const row = Math.floor(i / perRow), col = i % perRow, inRow = row ? nb - perRow : Math.min(perRow, nb);
-      const xu = (col - (inRow - 1) / 2) * B.gap, ny = B.rows[row];
-      put(b.obj, xu, ny, B.size, b.base);
-      b.nx = N(xu); b.ny = ny;
-      this.rects['bin' + i] = rect(xu, ny + 0.02, B.size + 0.02, B.size * 0.78);
-    });
-    this.rects.trash = null;
-    const tr = this.$('.trash'); const tx = rect(L.trash[0], L.trash[1], 0, 0); tr.style.transform = `translate(${tx.x}px, ${tx.y}px)`;
-    this.guideAt = L.guide ? rect(L.guide[0], L.guide[1], 0, 0) : null;
+    const tea = C ? C.tea : L.tea, miso = C ? C.miso : L.miso;
+    this.rects.tea = st(this.tea, tea, this.teaBase, 0.24);
+    if (this.miso.visible) this.rects.miso = st(this.miso, miso, this.misoBase, 0.24); else delete this.rects.miso;
+    for (const S of this.act) {
+      const sp = C ? C.st(this.act.length > 1 && S.i === 0 ? -1 : 1) : { board: L.board, rice: L.rice, nori: L.nori, trash: L.trash, cx: 0 };
+      S.rects = {};
+      const bp = put(S.board, sp.board[0], sp.board[1], sp.board[2], this.boardBase); S.boardScale = bp.s;
+      S.rects.board = rect(sp.board[0], sp.board[1] + 0.02, sp.board[2] + 0.03, sp.board[2] * 0.62);
+      S.rects.rice = st(S.rice, sp.rice, this.riceBase, 0.3 * sp.rice[2] / 0.24);
+      S.rects.nori = st(S.nori, sp.nori, this.noriBase, 0.26 * sp.nori[2] / 0.235);
+      // ingredient boxes, centred rows under the station
+      const nb = S.bins.length, B = C ? C.bins(nb) : L.bins(nb), perRow = B.cols || Math.ceil(nb / B.rows.length);
+      S.bins.forEach((b, i) => {
+        const row = Math.floor(i / perRow), col = i % perRow, inRow = Math.min(perRow, nb - row * perRow);
+        const xu = sp.cx + (col - (inRow - 1) / 2) * B.gap, ny = B.rows[row];
+        put(b.obj, xu, ny, B.size, b.base);
+        b.nx = N(xu); b.ny = ny;
+        S.rects['bin' + i] = rect(xu, ny + 0.02, B.size + 0.02, B.size * 0.78);
+      });
+      const tx = rect(sp.trash[0], sp.trash[1], 0, 0); S.trashEl.style.transform = `translate(${tx.x}px, ${tx.y}px)`;
+      S.guideAt = !C && L.guide ? rect(L.guide[0], L.guide[1], 0, 0) : null;
+    }
     this.dom.classList.toggle('land', land);
     this.dom.style.setProperty('--u', u + 'px');
     // reposition customers already in place
@@ -330,18 +365,18 @@ export class Service {
     // dishes on the tray
     this.tray?.forEach((t, i) => { const sl = this.traySlots[i]; if (sl && !t.moving) { t.obj.position.copy(sl.p); t.obj.scale.setScalar(sl.s); } });
     this.renderBadges();
-    this.placeGuide();
+    for (const S of this.act) this.on(S, () => this.placeGuide());
   }
 
   // ---------------- HUD ----------------
   renderBadges() {
-    if (!this.rects) return;
-    const html = this.bins.map((b, i) => {
-      const r = this.rects['bin' + i], n = this.state.stockOf(b.id);
-      return `<div class="badge ${n === 0 ? 'out' : n < 4 ? 'low' : ''}" data-i="${i}" style="transform:translate(${r.x}px,${r.y + r.h * 0.42}px)"><b>${n}</b></div>`;
-    }).join('') + this.tray.map((t, i) => '').join('');
+    if (!this.rects || !this.act) return;
+    const html = this.act.map((S) => S.bins.map((b, i) => {
+      const r = S.rects['bin' + i], n = this.state.stockOf(b.id); if (!r) return '';
+      return `<div class="badge s${S.i} ${n === 0 ? 'out' : n < 4 ? 'low' : ''}" data-i="${i}" style="transform:translate(${r.x}px,${r.y + r.h * 0.42}px)"><b>${n}</b></div>`;
+    }).join('')).join('');
     this.$('.badges').innerHTML = html;
-    this.highlight();
+    for (const S of this.act) this.on(S, () => this.highlight());
   }
   updateHud(force) {
     // the money number rolls towards the real amount (coins in flight land first)
@@ -390,7 +425,7 @@ export class Service {
       ], { duration: d, delay: i * 35, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'both' });
       anim.onfinish = () => {
         c.remove();
-        if (i === n - 1 || i % 3 === 0) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); this.audio.play('coin', { n: i }); this.game.vibrate(HAPTIC.coin); }
+        if (i === n - 1 || i % 3 === 0) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); this.audio.play('coin', { n: i }); this.buzz(HAPTIC.coin); }
         if (i === n - 1) this.moneyTarget = Math.floor(this.state.money);
       };
     }
@@ -401,11 +436,11 @@ export class Service {
     setTimeout(() => f.remove(), 1300);
   }
   hint(text) {
-    const h = this.$('.hint');
+    const h = this.S.hintEl;
     if (!text) { h.classList.add('hidden'); return; }
     if (h.textContent !== text) h.textContent = text;
     h.classList.remove('hidden');
-    const r = this.rects?.board; if (r) h.style.transform = `translate(${r.x}px, ${r.y + r.h * 0.68}px)`;
+    const r = this.S.rects?.board; if (r) h.style.transform = `translate(${r.x}px, ${r.y + r.h * (this.coop ? -0.62 : 0.68)}px)`;
   }
 
   // Which dish should the player work on next? The most urgent order item not already on the pass.
@@ -417,6 +452,8 @@ export class Service {
       const i = onTray.indexOf(it.id); if (i >= 0) { onTray.splice(i, 1); continue; }
       wanted.push(it.id);
     }
+    // two players: leave out the dish the other cook has already started
+    for (const o of this.act) if (o !== this.S && o.items.length && o.claim) { const i = wanted.indexOf(o.claim); if (i >= 0) wanted.splice(i, 1); }
     // keep guiding the dish already started on the board, so the guide never jumps mid-recipe
     if (this.items.length) { const cont = wanted.find((id) => RECIPES[id].kind !== 'station' && isPartialOf(this.items, id) && this.canMake(id)); if (cont) return cont; }
     return wanted.find((id) => this.canMake(id)) || wanted[0] || null;
@@ -429,15 +466,18 @@ export class Service {
     return Object.entries(n).every(([it, k]) => this.state.stockOf(it) >= k);
   }
   placeGuide() {
-    const g = this.$('.guide'); const r = this.rects?.board; if (!r) return;
-    // portrait: just under the pass; landscape: beside the ingredient boxes, where the counter is free
-    if (this.guideAt) { g.style.transform = `translate(${this.guideAt.x}px, ${this.guideAt.y}px) translateY(-50%)`; return; }
-    g.style.transform = `translate(${r.x}px, ${(1 - (this.passNy ?? 0)) / 2 * this.h + 10}px)`;
+    const S = this.S, g = S.guideEl, r = S.rects?.board; if (!r) return;
+    // portrait: just under the pass; landscape: beside the ingredient boxes, where the counter is free;
+    // two players: each one's guide sits just above the pass, over their own board
+    if (S.guideAt) { g.style.transform = `translate(${S.guideAt.x}px, ${S.guideAt.y}px) translateY(-50%)`; return; }
+    const passY = (1 - (this.passNy ?? 0)) / 2 * this.h;
+    g.style.transform = this.coop ? `translate(${r.x}px, ${passY - 8}px) translateY(-100%)` : `translate(${r.x}px, ${passY + 10}px)`;
   }
   updateGuide() {
     const t = this.targetDish();
     const id = this.stage === 'assemble' || (this.stage.startsWith('ready') && t && t !== this.made && isPartialOf(this.items, t)) ? (t || this.made) : null;
-    const g = this.$('.guide');
+    const g = this.S.guideEl;
+    this.S.claim = this.items.length ? (id || this.made) : null;
     const key = id + '|' + this.items.join(',');
     if (key === this.guideKey) return;
     this.guideKey = key;
@@ -451,54 +491,129 @@ export class Service {
     this.highlight();
   }
   highlight() {
-    const need = new Set(this.need || []);
-    this.$('.badges').querySelectorAll('.badge').forEach((el) => el.classList.toggle('need', need.has(this.bins[+el.dataset.i]?.id)));
+    const S = this.S, c = 's' + S.i, need = new Set(S.need || []), box = this.$('.badges');
+    box.querySelectorAll('.badge.' + c).forEach((el) => el.classList.toggle('need', need.has(S.bins[+el.dataset.i]?.id)));
     // rice and nori get a soft ring too
-    let ring = this.$('.badges .ring-rice');
-    const mk = (cls, r) => { const e = document.createElement('div'); e.className = 'ring ' + cls; e.style.transform = `translate(${r.x}px,${r.y}px)`; e.style.width = r.w + 'px'; e.style.height = r.h + 'px'; this.$('.badges').appendChild(e); return e; };
-    if (!ring && this.rects) { ring = mk('ring-rice', this.rects.rice); mk('ring-nori', this.rects.nori); }
-    this.$('.badges .ring-rice')?.classList.toggle('on', need.has('rice'));
-    this.$('.badges .ring-nori')?.classList.toggle('on', need.has('nori'));
-    this.$('.badges').querySelectorAll('.binring').forEach((e) => e.remove());
-    this.bins.forEach((b, i) => { if (need.has(b.id)) { const r = this.rects['bin' + i]; const e = mk('binring on', { x: r.x, y: r.y - r.h * 0.05, w: r.w, h: r.h }); e.classList.add('binring'); } });
+    const mk = (cls, r) => { const e = document.createElement('div'); e.className = 'ring ' + cls; e.style.transform = `translate(${r.x}px,${r.y}px)`; e.style.width = r.w + 'px'; e.style.height = r.h + 'px'; box.appendChild(e); return e; };
+    if (!box.querySelector('.ring-rice.' + c) && S.rects?.rice) { mk('ring-rice ' + c, S.rects.rice); mk('ring-nori ' + c, S.rects.nori); }
+    box.querySelector('.ring-rice.' + c)?.classList.toggle('on', need.has('rice'));
+    box.querySelector('.ring-nori.' + c)?.classList.toggle('on', need.has('nori'));
+    box.querySelectorAll('.binring.' + c).forEach((e) => e.remove());
+    S.bins.forEach((b, i) => { const r = S.rects['bin' + i]; if (r && need.has(b.id)) mk('binring on ' + c, { x: r.x, y: r.y - r.h * 0.05, w: r.w, h: r.h }); });
   }
 
   // ---------------- input ----------------
+  // what is under a point: a shared thing (plates, tea, miso, a customer) or a thing on one player's station
   hit(x, y) {
-    for (const [k, r] of Object.entries(this.rects || {})) {
-      if (!r) continue;
-      if (Math.abs(x - r.x) < r.w / 2 && Math.abs(y - r.y) < r.h / 2) return k;
-    }
+    const inside = (r) => r && Math.abs(x - r.x) < r.w / 2 && Math.abs(y - r.y) < r.h / 2;
+    for (const [k, r] of Object.entries(this.rects || {})) if (inside(r)) return { k };
+    for (const S of this.act || []) for (const [k, r] of Object.entries(S.rects)) if (inside(r)) return { k, S };
     // customers: test around their projected body
     for (const c of this.customers) {
       if (c.leaving || !c.arrived) continue;
       const p = c.cust.group.position.clone(); p.y = STEP + 0.75 * this.custScale; p.project(this.camera);
       const sx = (p.x + 1) / 2 * this.w, sy = (1 - p.y) / 2 * this.h;
-      if (Math.abs(x - sx) < this.w * 0.15 && Math.abs(y - sy) < this.h * 0.12) return 'cust:' + this.customers.indexOf(c);
+      if (Math.abs(x - sx) < this.w * (this.coop && !this.land ? 0.12 : 0.15) && Math.abs(y - sy) < this.h * 0.12) return { k: 'cust:' + this.customers.indexOf(c) };
     }
     return null;
   }
   tap(x, y) {
     if (!this.active || this.paused) return;
-    const h = this.hit(x, y);
-    if (!h) return;
-    if (h.startsWith('bin')) return this.addIngredient(this.bins[+h.slice(3)].id, this.rects[h]);
-    if (h === 'rice') return this.addIngredient('rice', this.rects.rice);
-    if (h === 'nori') return this.addIngredient('nori', this.rects.nori);
-    if (h === 'tea' || h === 'miso') return this.pour(h);
-    if (h === 'board') return this.boardTap();
-    if (h.startsWith('tray')) return this.serveTray(+h.slice(4));
-    if (h.startsWith('cust:')) return this.serveCustomer(this.customers[+h.slice(5)]);
+    const hit = this.hit(x, y);
+    if (!hit) return;
+    const h = hit.k, S = hit.S;
+    // online, each phone cooks on its own board (the other one is your partner's)
+    if (S && !this.mine(S)) { this.audio.play('tap'); this.wiggleBoard(S); return; }
+    if (h.startsWith('bin')) return this.perform({ t: 'add', s: S.i, id: S.bins[+h.slice(3)].id, r: h });
+    if (h === 'rice' || h === 'nori') return this.perform({ t: 'add', s: S.i, id: h, r: h });
+    if (h === 'tea' || h === 'miso') return this.perform({ t: 'pour', id: h });
+    if (h === 'board') return this.perform({ t: 'board', s: S.i });
+    if (h.startsWith('tray')) { const t = this.tray[+h.slice(4)]; if (t) this.perform({ t: 'tray', p: t.pid }); return; }
+    if (h.startsWith('cust:')) { const c = this.customers[+h.slice(5)]; if (c) this.perform({ t: 'cust', c: c.id }); }
   }
   swipe(dx, dy, x0, y0) {
     if (!this.active || this.paused) return;
-    const r = this.rects.board;
-    const nearBoard = y0 > r.y - r.h * 2 && y0 < r.y + r.h * 1.6;
-    if (!nearBoard) return;
-    if (this.stage === 'ready-roll' && dy < -30 && Math.abs(dy) > Math.abs(dx) * 0.8) return this.doRoll();
-    if ((this.stage === 'rolled' || this.stage === 'ready-slice') && Math.abs(dx) > 30) return this.doCut();
-    if (this.stage === 'ready-form') return this.doForm();
+    // the swipe belongs to the board it started on (or the nearest one)
+    let S = null, best = Infinity;
+    for (const o of this.act) {
+      const r = o.rects.board; if (!r || !this.mine(o)) continue;
+      if (!(y0 > r.y - r.h * 2 && y0 < r.y + r.h * 1.6)) continue;
+      const d = Math.abs(x0 - r.x); if (this.coop && d > r.w * 0.9) continue;
+      if (d < best) { best = d; S = o; }
+    }
+    if (!S) return;
+    if (S.stage === 'ready-roll' && dy < -30 && Math.abs(dy) > Math.abs(dx) * 0.8) return this.perform({ t: 'roll', s: S.i });
+    if ((S.stage === 'rolled' || S.stage === 'ready-slice') && Math.abs(dx) > 30) return this.perform({ t: 'cut', s: S.i });
+    if (S.stage === 'ready-form') return this.perform({ t: 'form', s: S.i });
   }
+
+  // ---------------- two phones ----------------
+  // Every player action goes through act(). Alone it simply happens. Online, the host's phone runs it and
+  // tells the other phone what happened (in order), so both kitchens stay the same.
+  get online() { return this.game.net.on; }
+  get guest() { return this.game.net.isGuest; }
+  mine(S) { return !this.online || S.i === this.game.net.me; }
+  buzz(p) { if (!this.remote) this.game.vibrate(p); }
+  perform(a) {
+    if (!this.active || this.paused) return;
+    const n = this.game.net;
+    if (!n.on) return this.run(a);
+    a.by = n.me;
+    if (n.isHost) this.run(a); else n.send('act', a);
+  }
+  // host (or alone): turn a request into what happens
+  run(a) {
+    if (!this.active) return;
+    if (a.t === 'tray') {
+      const t = this.tray.find((x) => x.pid === a.p); if (!t || t.moving) return;
+      const c = this.wantsPlate(t);
+      if (c) return this.emit({ t: 'deliver', p: t.pid, c: c.id, by: a.by });
+      const now = performance.now(), local = !this.online || a.by === this.game.net.me;
+      if (t.arm && now - t.arm < 2500) return this.emit({ t: 'discard', p: t.pid, by: a.by });
+      t.arm = now; if (local) { this.audio.play('error'); this.toast('Nadie lo pide ahora. Toca otra vez para tirarlo'); this.shake(t.obj); }
+      return;
+    }
+    if (a.t === 'cust') {
+      const c = this.custById(a.c); if (!c || c.leaving || !c.arrived) return;
+      const t = this.tray.find((x) => !x.moving && c.order.some((o) => !o.done && o.id === x.id));
+      if (!t) { this.audio.play('tap'); c.cust.bounce(0.5); return; }
+      return this.emit({ t: 'deliver', p: t.pid, c: c.id, by: a.by });
+    }
+    this.emit(a);
+  }
+  emit(e) { this.apply(e); if (this.game.net.isHost) this.game.net.send('ev', e); }
+  // both phones: make it happen
+  apply(e) {
+    if (!this.active) return;
+    const S = this.stations[e.s ?? 0];
+    this.remote = this.online && e.by != null && e.by !== this.game.net.me;
+    try {
+      this.on(S, () => {
+        switch (e.t) {
+          case 'add': return this.addIngredient(e.id, S.rects[e.r] || S.rects.board);
+          case 'board': return this.boardTap();
+          case 'roll': return this.doRoll();
+          case 'cut': return this.doCut();
+          case 'form': return this.doForm();
+          case 'pour': return this.pour(e.id);
+          case 'trash': return this.trash();
+          case 'dance': return this.dance();
+          case 'deliver': { const t = this.plate(e.p), c = this.custById(e.c); if (!t || !c || t.moving) return this.later(e); return this.deliver(t, c); }
+          case 'discard': { const t = this.plate(e.p); if (!t) return this.later(e); return this.discard(t); }
+          case 'spawn': return this.spawnFrom(e.def);
+          case 'lost': { const c = this.custById(e.c); if (c && !c.leaving) this.loseCustomer(c); return; }
+          case 'closing': return this.startClosing();
+          case 'time': this.time = e.v; this.state.d.money = e.m; this.rivalScore = e.r || this.rivalScore; return;
+        }
+      });
+    } finally { this.remote = false; }
+  }
+  // a plate still flying to the pass on this phone: try again in a moment
+  later(e) { e.tries = (e.tries || 0) + 1; if (e.tries < 20) setTimeout(() => this.apply(e), 100); }
+  plate(pid) { return this.tray.find((t) => t.pid === pid); }
+  custById(id) { return this.customers.find((c) => c.id === id); }
+  wantsPlate(t) { return this.customers.filter((c) => c.arrived && !c.leaving && c.order.some((o) => !o.done && o.id === t.id)).sort((a, b) => a.patience / a.maxP - b.patience / b.maxP)[0]; }
+  wiggleBoard(S) { this.on(S, () => this.wiggle()); }
 
   // ---------------- cooking ----------------
   addIngredient(id, r) {
@@ -508,16 +623,17 @@ export class Service {
     this.state.take(id);
     this.items.push(id);
     this.audio.play(id === 'rice' ? 'rice' : id === 'nori' ? 'nori' : 'plop');
-    this.game.vibrate(HAPTIC.pick);
-    this.squash(id === 'rice' ? this.rice : id === 'nori' ? this.nori : this.bins.find((b) => b.id === id)?.obj);
+    this.buzz(HAPTIC.pick);
+    const S = this.S, host = id === 'rice' ? this.rice : id === 'nori' ? this.nori : this.bins.find((b) => b.id === id)?.obj;
+    this.squash(host);
     // the piece hops from its bin to the board
     const obj = piece(id); const from = this.screenToCounter(r.x, r.y);
     obj.position.copy(from); const s0 = this.boardScale * 0.8; obj.scale.setScalar(s0);
     this.scene.add(obj);
     const to = this.board.localToWorld(new THREE.Vector3(0, 0.1, 0));
-    this.tween(0.22, (k) => { obj.position.lerpVectors(from, to, k); obj.position.y += Math.sin(k * Math.PI) * 0.08 * this.boardScale * 3; }, () => { this.scene.remove(obj); this.refreshBoard(); });
+    const bsc = this.boardScale;
+    this.tween(0.22, (k) => { obj.position.lerpVectors(from, to, k); obj.position.y += Math.sin(k * Math.PI) * 0.08 * bsc * 3; }, () => { this.scene.remove(obj); this.on(S, () => this.refreshBoard()); });
     this.renderBadges();
-    this.squash(id === 'rice' ? this.rice : id === 'nori' ? this.nori : this.bins.find((b) => b.id === id)?.obj);
   }
   screenToCounter(x, y) {
     const nx = x / this.w * 2 - 1, ny = 1 - y / this.h * 2;
@@ -550,9 +666,9 @@ export class Service {
     else if (this.made) { const k = RECIPES[this.made].kind; this.stage = k === 'roll' ? 'ready-roll' : k === 'slice' ? 'ready-slice' : 'ready-form'; }
     else this.stage = 'assemble';
     if (this.stage === 'ready-slice') { this.content.clear(); this.content.add(fishBlock()); this.cuts = 0; this.needCuts = upg.cuts(this.state.level('knife')); }
-    this.$('.trash').classList.toggle('hidden', this.items.length === 0);
+    this.S.trashEl.classList.toggle('hidden', this.items.length === 0 || !this.mine(this.S));
     this.updateHintForStage();
-    this.guideKey = null; this.updateGuide();
+    this.dirtyGuides(); for (const o of this.act || [this.S]) this.on(o, () => this.updateGuide());
   }
   updateHintForStage() {
     const verbose = this.state.d.day <= 3;
@@ -584,51 +700,51 @@ export class Service {
   }
   doForm() {
     if (this.trayFull()) return;
-    const id = this.made; this.stage = 'busy'; this.audio.play('form'); this.game.vibrate(15);
-    this.tween(0.28, (k) => { const q = 1 - Math.sin(k * Math.PI) * 0.35; this.content.scale.set(1 + (1 - q) * 0.5, q, 1 + (1 - q) * 0.5); }, () => {
-      this.content.scale.set(1, 1, 1); this.finish(id); this.stats.forms++;
+    const S = this.S, c = this.content, id = this.made; this.stage = 'busy'; this.audio.play('form'); this.buzz(15);
+    this.tween(0.28, (k) => { const q = 1 - Math.sin(k * Math.PI) * 0.35; c.scale.set(1 + (1 - q) * 0.5, q, 1 + (1 - q) * 0.5); }, () => {
+      c.scale.set(1, 1, 1); this.on(S, () => this.finish(id)); this.stats.forms++;
     });
   }
   doRoll() {
-    const id = this.made; this.stage = 'busy'; this.audio.play('roll'); this.game.vibrate(20);
+    const S = this.S, id = this.made; this.stage = 'busy'; this.audio.play('roll'); this.buzz(20);
     this.needCuts = upg.cuts(this.state.level('knife')); this.cuts = 0;
-    this.tween(0.45, (k) => { this.mat.rotation.x = -Math.sin(k * Math.PI) * 0.6; this.content.scale.z = 1 - k * 0.7; this.content.position.z = -k * 0.06; }, () => {
+    this.tween(0.45, (k) => { S.mat.rotation.x = -Math.sin(k * Math.PI) * 0.6; S.content.scale.z = 1 - k * 0.7; S.content.position.z = -k * 0.06; }, () => this.on(S, () => {
       this.mat.rotation.x = 0; this.content.scale.z = 1; this.content.position.z = 0;
       this.content.clear(); const log = rollLog(id); this.content.add(log); this.log = log;
       this.stage = 'rolled'; this.updateHintForStage();
-    });
+    }));
   }
   doCut() {
     if (this.stage !== 'rolled' && this.stage !== 'ready-slice') return;
     if (this.cuts === this.needCuts - 1 && this.trayFull()) return;
     this.cuts++;
-    this.audio.play('chop'); this.game.vibrate(HAPTIC.chop);
+    this.audio.play('chop'); this.buzz(HAPTIC.chop);
     const x = -0.2 + (this.cuts / (this.needCuts + 1)) * 0.4;
-    const kn = this.knife; kn.rotation.set(0, 0, 0);
-    this.tween(0.16, (k) => { kn.position.set(x, 0.3 - Math.sin(k * Math.PI) * 0.22, 0); }, () => { kn.position.copy(this.knifeRest); kn.rotation.copy(this.knifeRot); });
+    const S = this.S, kn = this.knife; kn.rotation.set(0, 0, 0);
+    this.tween(0.16, (k) => { kn.position.set(x, 0.3 - Math.sin(k * Math.PI) * 0.22, 0); }, () => { kn.position.copy(S.knifeRest); kn.rotation.copy(S.knifeRot); });
     // nudge the pieces apart
     this.content.children.forEach((c, i) => { c.position.x += (i % 2 ? 1 : -1) * 0.006; });
     if (this.cuts >= this.needCuts) {
       const id = this.made; this.stage = 'busy';
-      setTimeout(() => { this.finish(id); if (RECIPES[id].kind === 'roll') this.stats.rolls++; else this.stats.forms++; }, 170);
+      setTimeout(() => { if (!this.active) return; this.on(S, () => this.finish(id)); if (RECIPES[id].kind === 'roll') this.stats.rolls++; else this.stats.forms++; }, 170);
     } else this.updateHintForStage();
   }
   // Move a finished dish from the board to the next free plate slot on the pass.
   finish(id) {
     const obj = dish(id);
     const from = this.board.localToWorld(new THREE.Vector3(0, 0.07, 0));
-    this.content.clear(); this.items = []; this.log = null;
-    this.addToTray(id, obj, from, this.boardScale * 1.4);
-    this.audio.play('ready'); this.burst(from, 8, this.boardScale * 0.9); this.game.vibrate(HAPTIC.place);
+    this.content.clear(); this.items = []; this.log = null; this.S.dishes++;
+    this.addToTray(id, obj, from, this.boardScale * 1.4, this.S.i + '.' + this.S.seq++);
+    this.audio.play('ready'); this.burst(from, 8, this.boardScale * 0.9); this.buzz(HAPTIC.place);
     this.refreshBoard();
     if (this.tutorial) this.hint('Toca el plato para servirlo');
   }
-  addToTray(id, obj, from, s0) {
+  addToTray(id, obj, from, s0, pid) {
     const i = this.tray.length, slot = this.traySlots[i];
-    const t = { id, obj, moving: true }; this.tray.push(t);
+    const t = { id, obj, moving: true, pid }; this.tray.push(t);
     obj.position.copy(from); obj.scale.setScalar(s0); this.dishGroup.add(obj);
     this.tween(0.35, (k) => { const e = ease(k); obj.position.lerpVectors(from, slot.p, e); obj.position.y += Math.sin(k * Math.PI) * 0.12; obj.scale.setScalar(THREE.MathUtils.lerp(s0, slot.s, e)); }, () => { t.moving = false; });
-    this.guideKey = null;
+    this.dirtyGuides();
   }
   relayoutTray() {
     this.tray.forEach((t, i) => {
@@ -641,16 +757,16 @@ export class Service {
     const id = which;
     if (!this.state.knows(id)) return;
     if (this.trayFull()) return;
-    this.audio.play('pour'); this.game.vibrate(10);
+    this.audio.play('pour'); this.buzz(10);
     const host = which === 'tea' ? this.tea : this.miso;
     this.squash(host);
     const obj = dish(id); const from = host.position.clone(); from.y += 0.05;
-    this.addToTray(id, obj, from, host.scale.x * 0.8);
+    this.addToTray(id, obj, from, host.scale.x * 0.8, 'p' + this.pourSeq++);
     this.stats.drinks++;
   }
   trash() {
     if (!this.items.length) return;
-    this.audio.play('trash'); this.game.vibrate(20);
+    this.audio.play('trash'); this.buzz(20);
     const c = this.content.clone(); c.position.copy(this.board.localToWorld(new THREE.Vector3(0, 0.07, 0))); c.scale.setScalar(this.boardScale); this.scene.add(c);
     this.tween(0.35, (k) => { c.position.x += 0.02; c.position.y -= k * 0.02; c.scale.setScalar(this.boardScale * (1 - k)); }, () => this.scene.remove(c));
     this.items = []; this.refreshBoard();
@@ -659,33 +775,18 @@ export class Service {
   }
 
   // ---------------- serving ----------------
-  serveTray(i) {
-    const t = this.tray[i]; if (!t || t.moving) return;
-    const c = this.customers.filter((c) => c.arrived && !c.leaving && c.order.some((o) => !o.done && o.id === t.id)).sort((a, b) => a.patience / a.maxP - b.patience / b.maxP)[0];
-    if (!c) {
-      const now = performance.now();
-      if (t.arm && now - t.arm < 2500) { this.discard(t); return; }
-      t.arm = now; this.audio.play('error'); this.toast('Nadie lo pide ahora. Toca otra vez para tirarlo'); this.shake(t.obj); return;
-    }
-    this.deliver(t, c);
-  }
-  serveCustomer(c) {
-    const i = this.tray.findIndex((t) => !t.moving && c.order.some((o) => !o.done && o.id === t.id));
-    if (i < 0) { this.audio.play('tap'); c.cust.bounce(0.5); return; }
-    this.deliver(this.tray[i], c);
-  }
   discard(t) {
     this.tray.splice(this.tray.indexOf(t), 1); this.relayoutTray();
     const o = t.obj, s0 = o.scale.x, y0 = o.position.y;
     this.audio.play('trash');
     this.tween(0.3, (k) => { o.scale.setScalar(s0 * (1 - k)); o.position.y = y0 + Math.sin(k * Math.PI) * 0.05; }, () => this.dishGroup.remove(o));
-    this.guideKey = null;
+    this.dirtyGuides();
   }
   // Kiri dances behind the counter: waiting customers cheer up and passers-by come over.
   dance() {
     if (!this.active || this.paused || this.closing || this.danceCd > 0) { if (this.danceCd > 0 || this.closing) this.audio.play('error'); return; }
     this.danceCd = this.danceMax; this.stats.dances++;
-    this.audio.play('dance'); this.game.vibrate([20, 40, 20]);
+    this.audio.play('dance'); this.buzz([20, 40, 20]);
     for (const c of this.customers) if (c.arrived && !c.leaving) { c.patience = Math.min(c.maxP, c.patience + c.maxP * 0.3); c.cust.dance(1.6); }
     this.spawnT = Math.min(this.spawnT, 0.8);
     this.banner('¡A bailar!', 'Los clientes se animan', 1.4);
@@ -699,14 +800,14 @@ export class Service {
     this.tray.splice(this.tray.indexOf(t), 1); this.relayoutTray();
     const obj = t.obj, from = obj.position.clone(), s0 = obj.scale.x;
     const to = c.cust.group.position.clone(); to.y = STEP + 0.55 * this.custScale; to.z += 0.35;
-    this.audio.play('serve'); this.game.vibrate(10);
+    this.audio.play('serve'); this.buzz(10);
     this.tween(0.4, (k) => { const e = ease(k); obj.position.lerpVectors(from, to, e); obj.position.y += Math.sin(k * Math.PI) * 0.35; obj.scale.setScalar(THREE.MathUtils.lerp(s0, s0 * 1.2, e)); }, () => {
       this.dishGroup.remove(obj);
       c.cust.setExpr('yum', 0.6); c.cust.bounce(0.6);
       if (c.order.every((o) => o.done)) this.complete(c);
       this.renderBubble(c);
     });
-    this.guideKey = null;
+    this.dirtyGuides();
   }
   complete(c) {
     const d = this.district, st = this.state;
@@ -728,7 +829,7 @@ export class Service {
     this.floater(sx, sy, `+${total}`, 'money');
     this.coinRain(sx, sy + 20, Math.min(10, 3 + Math.round(total / 12)));
     this.burst(c.cust.group.position.clone().setY(STEP + 1.0 * this.custScale), perfect ? 16 : 9, this.custScale * 1.6, perfect ? null : '#FFF3B0');
-    this.game.vibrate(this.combo >= 3 ? HAPTIC.combo : perfect ? HAPTIC.perfect : HAPTIC.success);
+    this.buzz(this.combo >= 3 ? HAPTIC.combo : perfect ? HAPTIC.perfect : HAPTIC.success);
     if (tip > 0) setTimeout(() => this.floater(sx, sy + 30, `propina +${tip}`, 'tip'), 200);
     if (perfect) setTimeout(() => this.floater(sx, sy - 30, '¡Encantado!', 'love'), 350);
     if (c.vip) {
@@ -745,23 +846,23 @@ export class Service {
     c.el?.classList.add('gone'); setTimeout(() => c.el?.remove(), 400);
     const dir = c.cust.group.position.x < 0 ? -1 : 1;
     setTimeout(() => c.cust.walkTo(dir * this.offX * 1.4, this.custZ - 0.6, () => { this.custGroup.remove(c.cust.group); this.customers.splice(this.customers.indexOf(c), 1); }), happy ? 900 : 300);
-    this.guideKey = null;
+    this.dirtyGuides();
   }
 
   // ---------------- customers ----------------
-  spawn() {
+  // the host decides who comes (so both phones get the same customer), spawnFrom() makes them walk up
+  spawnDef() {
     const free = this.slots.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
-    if (!free.length) return;
+    if (!free.length) return null;
     const slot = free[Math.floor(Math.random() * free.length)];
     const st = this.state, d = this.district;
     let vip = null;
-    if (this.vipToday && this.time > DAY_SECONDS * 0.25 && !this.vipShown) { vip = this.vipToday; this.vipShown = true; }
+    if (this.vipToday && this.time > DAY_SECONDS * 0.25 && !this.vipShown) vip = this.vipToday;
     // vary the crowd: prefer a species nobody at the counter (or the last one served) already is
     const busy = new Set(this.customers.filter((c) => !c.leaving).map((c) => c.cust.species).concat(this.lastSpecies || []));
     const fresh = d.species.filter((s) => !busy.has(s));
     const pool = fresh.length ? fresh : d.species;
-    const cust = vip ? new Customer({ species: vip.species, outfit: vip.outfit, hat: vip.hat, scale: 1.02 }) : new Customer({ species: pool[Math.floor(Math.random() * pool.length)] });
-    this.lastSpecies = cust.species;
+    const sp = vip ? vip.species : pick(pool);
     const known = st.d.recipes;
     const pickDish = () => {
       const pool = [];
@@ -788,16 +889,34 @@ export class Service {
     if (drinks.length > 1) for (const o of drinks.slice(1)) o.id = 'nigiri_salmon';
     let maxP = 30 + order.reduce((s, o) => s + ({ roll: 15, slice: 13, form: 10, station: 5 }[RECIPES[o.id].kind]), 0);
     maxP *= upg.patience(st.level('speaker')) * (1 + st.charm() * 0.015) * (vip ? 1.3 : 1) * (this.tutorial ? 2.5 : 1) * (this.buff === 'calm' ? 1.25 : 1);
-    const c = { cust, order, slot, patience: maxP, maxP, arrived: false, leaving: false, vip };
-    this.slots[slot] = c;
     const side = slot === 0 ? -1 : slot === 2 ? 1 : Math.random() < 0.5 ? -1 : 1;
+    return { id: this.custSeq++, slot, sp, model: pick(SPECIES[sp].models), outfit: vip ? vip.outfit : pick(OUTFITS), hat: vip ? vip.hat : pick(HATS), scale: vip ? 1.02 : 0.95 + Math.random() * 0.1, order: order.map((o) => o.id), maxP, vip: vip?.id || null, side };
+  }
+  spawnFrom(def) {
+    const vip = def.vip ? VIPS.find((v) => v.id === def.vip) : null;
+    if (vip) this.vipShown = true;
+    const cust = new Customer({ species: def.sp, model: def.model, outfit: def.outfit, hat: def.hat, scale: def.scale });
+    this.lastSpecies = cust.species;
+    const order = def.order.map((id) => ({ id, done: false })), slot = def.slot, side = def.side, maxP = def.maxP;
+    const c = { id: def.id, cust, order, slot, patience: maxP, maxP, arrived: false, leaving: false, vip };
+    this.slots[slot] = c;
     cust.group.position.set(side * this.offX, STEP, this.custZ - 0.5);
     cust.group.scale.setScalar(cust.scale * this.custScale);
     cust.speed = 1.8 * this.custScale;
     this.custGroup.add(cust.group);
-    cust.walkTo(this.slotX[slot], this.custZ, () => { c.arrived = true; cust.setExpr('wow', 0.5); cust.bounce(0.6); this.audio.play('arrive'); this.makeBubble(c); this.guideKey = null; if (vip) this.banner(vip.name, 'Cliente habitual'); });
+    cust.walkTo(this.slotX[slot], this.custZ, () => { c.arrived = true; cust.setExpr('wow', 0.5); cust.bounce(0.6); this.audio.play('arrive'); this.makeBubble(c); this.dirtyGuides(); if (vip) this.banner(vip.name, 'Cliente habitual'); });
     this.customers.push(c);
   }
+  loseCustomer(c) {
+    c.cust.setExpr('angry', 3); this.audio.play('angry'); this.buzz(HAPTIC.error);
+    this.stats.lost++; this.state.d.rep = Math.max(0, this.state.d.rep - 2); this.stats.rep -= 2;
+    if (this.combo >= 2) this.toast('Combo perdido');
+    this.combo = 0; this.updateHud();
+    const pp = c.cust.group.position.clone(); pp.y = STEP + 1.2 * this.custScale; pp.project(this.camera);
+    this.floater((pp.x + 1) / 2 * this.w, (1 - pp.y) / 2 * this.h, '¡Se cansó!', 'bad');
+    this.leave(c, false);
+  }
+  startClosing() { if (this.closing) return; this.closing = true; this.banner('Último pedido', 'Atiende a quien queda'); }
   makeBubble(c) {
     const el = document.createElement('div'); el.className = 'bubble' + (c.vip ? ' vip' : '');
     this.$('.bubbles').appendChild(el); c.el = el; this.renderBubble(c);
@@ -810,7 +929,7 @@ export class Service {
 
   // ---------------- tweens ----------------
   tween(dur, fn, done) { this.tweens.push({ t: 0, dur, fn, done }); }
-  toast(t) { this.game.ui.toast(t); }
+  toast(t) { if (!this.remote) this.game.ui.toast(t); }
 
   // ---------------- frame ----------------
   update(dt) {
@@ -834,7 +953,7 @@ export class Service {
     }
     // steam
     for (const p of this.steam) {
-      const host = p.userData.host === 'rice' ? this.rice : this.miso;
+      const hk = p.userData.host, host = hk === 'miso' ? this.miso : this.stations[hk === 'rice1' ? 1 : 0].rice;
       p.visible = host.visible;
       p.userData.t = (p.userData.t + dt * 0.5) % 1; const k = p.userData.t, s = host.scale.x;
       p.position.set(host.position.x + Math.sin(k * 6 + p.id) * 0.03 * s, host.position.y + (0.3 + k * 0.5) * s, host.position.z);
@@ -859,33 +978,28 @@ export class Service {
       this.rival?.update(dt, 0);
     }
     // customers arrive
-    if (!this.closing) {
+    // online, the host's phone decides arrivals, closing time and who gives up; it also keeps the clock in step
+    const lead = !this.guest;
+    if (this.game.net.isHost && (this.syncT -= dt) <= 0) { this.syncT = 1.5; this.game.net.send('ev', { t: 'time', v: this.time, m: this.state.d.money, r: this.rivalScore }); }
+    if (!this.closing && lead) {
       this.spawnT -= dt;
       if (this.spawnT <= 0) {
-        this.spawn();
-        const rate = dist.rate * upg.rate(this.state.level('sign')) * (1 + this.state.charm() * 0.02) * (this.buff === 'crowd' ? 1.3 : 1);
+        const def = this.spawnDef(); if (def) this.emit({ t: 'spawn', def });
+        const rate = dist.rate * upg.rate(this.state.level('sign')) * (1 + this.state.charm() * 0.02) * (this.buff === 'crowd' ? 1.3 : 1) * (this.coop ? 1.4 : 1);
         const busy = this.customers.filter((c) => !c.leaving).length;
         this.spawnT = (this.tutorial ? 14 : 7.5 + Math.random() * 5) / rate + busy * 1.2;
       }
-      if (this.time >= DAY_SECONDS) { this.closing = true; this.banner('Último pedido', 'Atiende a quien queda'); }
+      if (this.time >= DAY_SECONDS) this.emit({ t: 'closing' });
     }
     // patience
     for (const c of [...this.customers]) {
       let mood = 'idle';
       if (c.arrived && !c.leaving) {
-        c.patience -= dt;
+        c.patience = lead ? c.patience - dt : Math.max(0.01, c.patience - dt);
         const f = c.patience / c.maxP;
         mood = f < 0.25 ? 'angry' : f < 0.5 ? 'sad' : 'idle';
         if (c.patEl) { c.patEl.style.width = (f * 100).toFixed(1) + '%'; c.patEl.className = f < 0.25 ? 'r' : f < 0.5 ? 'y' : ''; }
-        if (c.patience <= 0) {
-          c.cust.setExpr('angry', 3); this.audio.play('angry'); this.game.vibrate(HAPTIC.error);
-          this.stats.lost++; this.state.d.rep = Math.max(0, this.state.d.rep - 2); this.stats.rep -= 2;
-          if (this.combo >= 2) this.toast('Combo perdido');
-          this.combo = 0; this.updateHud();
-          const pp = c.cust.group.position.clone(); pp.y = STEP + 1.2 * this.custScale; pp.project(this.camera);
-          this.floater((pp.x + 1) / 2 * this.w, (1 - pp.y) / 2 * this.h, '¡Se cansó!', 'bad');
-          this.leave(c, false);
-        }
+        if (c.patience <= 0 && lead) this.emit({ t: 'lost', c: c.id });
       }
       c.cust.update(dt, mood);
       if (c.el && !c.leaving) {
@@ -897,9 +1011,10 @@ export class Service {
       }
     }
     // the day ends when the last customer is gone
-    if (this.closing && !this.ended && !this.customers.length) {
+    if (this.closing && !this.ended && !this.customers.length && lead) {
       this.ended = true;
       this.state.d.stats.days++;
+      if (this.coop) { this.stats.team = this.stations.map((S) => S.dishes); this.state.d.team.k += this.stats.team[0]; this.state.d.team.b += this.stats.team[1]; }
       if (this.festival) {
         const won = this.stats.earned > this.rivalScore;
         this.stats.festival = { won, you: this.stats.earned, them: Math.floor(this.rivalScore) };
@@ -908,8 +1023,13 @@ export class Service {
       this.state.save();
       setTimeout(() => this.game.endDay(this.stats), 900);
     }
-    if (Math.floor(this.time * 4) !== this.hudTick) { this.hudTick = Math.floor(this.time * 4); this.updateHud(); this.updateGuide(); if (this.stage === 'assemble' || this.stage.startsWith('ready')) this.updateHintForStage(); }
+    if (Math.floor(this.time * 4) !== this.hudTick) { this.hudTick = Math.floor(this.time * 4); this.updateHud(); for (const S of this.act) this.on(S, () => { this.updateGuide(); if (this.stage === 'assemble' || this.stage.startsWith('ready')) this.updateHintForStage(); }); }
     this.render();
   }
   render() { this.game.renderScene(this.scene, this.camera); }
+}
+
+// The cooking code reads and writes "the board", "the items on it" and so on; these go to the current station.
+for (const k of ['items', 'made', 'stage', 'cuts', 'needCuts', 'log', 'content', 'mat', 'knife', 'board', 'boardScale', 'rice', 'nori', 'bins', 'knifeRest', 'knifeRot', 'need', 'guideKey']) {
+  Object.defineProperty(Service.prototype, k, { get() { return this.S[k]; }, set(v) { this.S[k] = v; } });
 }

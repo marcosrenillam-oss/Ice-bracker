@@ -3,6 +3,7 @@ import '@fontsource/baloo-2/latin-500.css';
 import '@fontsource/baloo-2/latin-600.css';
 import '@fontsource/baloo-2/latin-700.css';
 import '@fontsource/baloo-2/latin-800.css';
+import '@fontsource/kaisei-decol/latin-700.css';
 import { initViewport } from './engine/viewport.js';
 import { Loader } from './engine/loader.js';
 import { Game } from './game/Game.js';
@@ -42,3 +43,7 @@ if ('serviceWorker' in navigator) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   setInterval(check, 30 * 60 * 1000);
 }
+
+// The game is played sideways. Installed apps open sideways already; in the browser, ask for it on the first touch
+// (where allowed) and otherwise the "turn your phone" card shows while the phone is upright.
+addEventListener('pointerdown', () => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch { /* not supported */ } }, { once: true });

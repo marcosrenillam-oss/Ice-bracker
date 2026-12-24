@@ -11,11 +11,14 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "devDependencies": {
+    "peer": "^1.0.2",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
     "@fontsource/baloo-2": "^5.3.0",
+    "@fontsource/kaisei-decol": "^5.3.2",
+    "peerjs": "^1.5.5",
     "three": "^0.187.0"
   }
 }
