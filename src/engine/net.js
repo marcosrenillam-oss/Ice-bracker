@@ -64,10 +64,15 @@ export class Net {
       this.set('on');
       // a heartbeat: if the other phone goes quiet (app closed, no signal), say so within a few seconds
       this.lastRx = performance.now(); clearInterval(this.hb);
+      let tick = performance.now();
       this.hb = setInterval(() => {
         if (this.conn !== c) return clearInterval(this.hb);
+        const now = performance.now();
+        // if this phone itself froze (loading, a long frame), its inbox hasn't been read yet: don't blame the other one
+        if (now - tick > 3500) this.lastRx = Math.max(this.lastRx, now - 2000);
+        tick = now;
         this.send('ping');
-        if (performance.now() - this.lastRx > 9000) { try { c.close(); } catch { /* ignore */ } this.lost(); }
+        if (now - this.lastRx > 12000) { try { c.close(); } catch { /* ignore */ } this.lost(); }
       }, 2000);
       this.send('hello', { save: this.game.state.d, name: this.role === 'guest' ? this.game.state.d.p2.name : 'Kiri' });
     });
@@ -114,6 +119,8 @@ export class Net {
   }
   adopt(d) {
     this.applying = true;
+    const mine = this.game.state.d.houses?.[this.me];
+    if (mine && d.houses?.[this.me] && (mine.t || 0) > (d.houses[this.me].t || 0)) d.houses[this.me] = mine;
     try { this.game.state.adopt(d); this.game.refreshFromState?.(); } finally { this.applying = false; }
   }
 }

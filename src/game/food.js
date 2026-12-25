@@ -47,7 +47,17 @@ export function piece(id) {
   switch (id) {
     case 'rice': { const m = mesh(G('ricemound', () => new THREE.SphereGeometry(0.1, 20, 12)), M.rice()); m.scale.set(1.2, 0.45, 0.9); g.add(m); break; }
     case 'nori': { g.add(mesh(rbox(0.3, 0.012, 0.22, 0.005, 1), M.nori())); break; }
-    case 'salmon': case 'tuna': case 'eel': { const t = topping(id, 0.18, 0.09); t.position.y = 0.03; g.add(t); break; }
+    case 'salmon': case 'tuna': case 'eel': case 'octopus': { const t = topping(id, 0.18, 0.09); t.position.y = 0.03; g.add(t); break; }
+    case 'tofu': g.add(inariPouch(0.8)); break;
+    case 'scallop': {
+      const sc = mesh(G('scal', () => new THREE.CylinderGeometry(0.045, 0.048, 0.04, 20)), M.fish('scallop'), 0, 0.02); g.add(sc);
+      const s2 = sc.clone(); s2.position.set(0.07, 0.02, 0.02); s2.scale.setScalar(0.85); g.add(s2); break;
+    }
+    case 'mango': {
+      const geo = G('mango', () => new RoundedBoxGeometry(0.16, 0.035, 0.05, 2, 0.012));
+      for (let i = 0; i < 3; i++) { const m = mesh(geo, mat('#FFB12E', { roughness: 0.35 }), 0, 0.018 + i * 0.002, -0.05 + i * 0.05); m.rotation.y = (i - 1) * 0.12; g.add(m); }
+      break;
+    }
     case 'tamago': g.add(mesh(rbox(0.16, 0.06, 0.08, 0.012), M.fish('tamago'), 0, 0.03)); break;
     case 'cheese': g.add(mesh(rbox(0.13, 0.05, 0.08, 0.02), mat('#FFFDF6', { roughness: 0.4 }), 0, 0.025)); break;
     case 'crab': {
@@ -79,6 +89,17 @@ export function piece(id) {
     default: g.add(mesh(rbox(0.1, 0.05, 0.1), mat(INGREDIENTS[id]?.color || '#ccc'))); break;
   }
   return g;
+}
+
+// a golden fried-tofu pouch (inari): rounded and a little wrinkled
+function inariPouch(s = 1) {
+  const geo = G('inari', () => {
+    const g = new THREE.SphereGeometry(0.08, 20, 14); g.scale(1.25, 0.62, 0.8);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); p.setY(i, y + Math.sin(x * 70) * Math.sin(z * 60) * 0.004 + (y > 0 ? -x * x * 1.2 : 0)); }
+    g.computeVertexNormals(); return g;
+  });
+  const m = mesh(geo, mat('#D9963E', { roughness: 0.55 }), 0, 0.05 * s); m.scale.setScalar(s); return m;
 }
 
 // ---------- plates ----------
@@ -185,9 +206,37 @@ export function dish(recipeId) {
     }
     return g;
   }
+  if (recipeId === 'inari') {
+    g.add(plate('round'));
+    for (const [x, z, r] of [[-0.075, 0.02, 0.2], [0.075, -0.02, -0.2]]) {
+      const p = inariPouch(1); p.position.set(x, 0.07, z); p.rotation.y = r + Math.PI / 2; g.add(p);
+      const rice = mesh(G('inr', () => new THREE.SphereGeometry(0.05, 14, 8)), M.rice(), x, 0.1, z); rice.scale.set(1.2, 0.35, 0.8); rice.rotation.y = r + Math.PI / 2; g.add(rice);
+    }
+    for (let i = 0; i < 5; i++) g.add(mesh(G('ses2', () => new THREE.SphereGeometry(0.006, 5, 4)), mat('#F4EBD8'), -0.1 + i * 0.05, 0.12, (i % 2 ? 1 : -1) * 0.012));
+    return g;
+  }
+  if (recipeId === 'hotate') {
+    g.add(plate('geta'));
+    for (const x of [-0.1, 0.1]) {
+      const n = new THREE.Group(); n.position.x = x; n.rotation.y = Math.PI / 2; n.scale.setScalar(0.95); g.add(n);
+      const r = riceBlock(0.17, 0.065, 0.085); r.position.y = 0.035; n.add(r);
+      const sc = mesh(G('hot', () => new THREE.CylinderGeometry(0.05, 0.055, 0.045, 22)), M.fish('scallop'), 0, 0.09); sc.scale.set(1.45, 1, 1); n.add(sc);
+      const dot = mesh(G('yuzu', () => new THREE.SphereGeometry(0.01, 8, 6)), mat('#F2C14E', { roughness: 0.3 }), 0.02, 0.115, 0); n.add(dot);
+    }
+    return g;
+  }
+  if (recipeId === 'rainbow') {
+    g.add(plate('slate'));
+    const cols = [M.fish('salmon'), M.fish('tuna'), mat('#B5D65A', { roughness: 0.4 }), M.fish('salmon'), M.fish('tuna'), mat('#B5D65A', { roughness: 0.4 })];
+    for (let i = 0; i < 6; i++) {
+      const p = makiPiece(recipeId, true); p.position.set(-0.13 + (i % 3) * 0.13, 0.03, -0.055 + Math.floor(i / 3) * 0.11); g.add(p);
+      const top = mesh(rbox(0.12, 0.018, 0.07, 0.008), cols[i], p.position.x, 0.108, p.position.z); top.rotation.y = 0.5; g.add(top);
+    }
+    return g;
+  }
   if (kind === 'form') {
     g.add(plate('geta'));
-    const map = { nigiri_salmon: ['salmon'], nigiri_tuna: ['tuna'], nigiri_tamago: ['tamago', true], nigiri_ebi: ['shrimp'], unagi: ['eel', true] };
+    const map = { nigiri_salmon: ['salmon'], nigiri_tuna: ['tuna'], nigiri_tamago: ['tamago', true], nigiri_ebi: ['shrimp'], unagi: ['eel', true], tako: ['octopus', true] };
     const [top, band] = map[recipeId] || ['salmon'];
     for (const x of [-0.1, 0.1]) {
       const n = recipeId === 'nigiri_tamago' ? (() => {
@@ -209,6 +258,9 @@ export function dish(recipeId) {
     if (recipeId === 'dragon') {
       const av = mesh(G('avoslice', () => new THREE.CylinderGeometry(0.058, 0.058, 0.012, 20, 1, false, 0, Math.PI)), mat('#B5D65A', { roughness: 0.4 }), p.position.x, 0.105, p.position.z);
       av.rotation.y = i; g.add(av);
+    }
+    if (recipeId === 'spicy_tuna' || recipeId === 'mango_roll') {
+      const d = mesh(G('spicy', () => new THREE.SphereGeometry(0.03, 12, 8)), mat(recipeId === 'spicy_tuna' ? '#F26B3A' : '#FFB12E', { roughness: 0.3 }), p.position.x, 0.1, p.position.z); d.scale.y = 0.4; g.add(d);
     }
     if (recipeId === 'philly' || recipeId === 'dragon' || recipeId === 'ebi_roll') {
       const d = mesh(G('drizzle', () => new THREE.TorusGeometry(0.03, 0.006, 6, 16)), mat(recipeId === 'philly' ? '#FFFDF6' : '#4A2410', { roughness: 0.2 }), p.position.x, recipeId === 'dragon' ? 0.113 : 0.102, p.position.z);

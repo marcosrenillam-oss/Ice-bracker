@@ -172,6 +172,7 @@ export class Game {
   setMode(m) {
     for (const [k, s] of [['garage', this.garage], ['drive', this.drive], ['service', this.service]]) if (k !== m && this.mode === k) s.stop();
     this.mode = m;
+    this.audio.setTrack?.(m === 'drive' ? 'drive' : m === 'service' ? (this.service.district?.festival ? 'festival' : this.service.district?.night ? 'night' : 'service') : this.home?.inHouse ? 'house' : 'home');
     this.ui?.setMode(m);
   }
   goGarage(first) {
@@ -188,7 +189,7 @@ export class Game {
       // playing together: the other phone comes along
       if (this.net.on) this.net.send('go', { id: d.id });
     } else { this.ui.closePanel(); this.ui.close(); this.ui.toast(this.net.isGuest ? '¡Kiri arranca! Nos vamos' : `¡${this.state.d.p2.name} arranca! Nos vamos`); }
-    this.guestArrived = null; this.hostArrive = null; this.waitSvc = false;
+    this.guestArrived = null; this.hostArrive = null; this.waitSvc = false; this.raceFirst = null;
     this.state.d.district = d.id;
     if (!remote && this.state.buff() === 'fish' && this.state.d.fishBuffDay !== this.state.d.day) {
       this.state.d.fishBuffDay = this.state.d.day;
@@ -220,7 +221,8 @@ export class Game {
     clearTimeout(this.beginT); this.hostArrive = null;
     const g = this.guestArrived; this.guestArrived = null;
     const res = { ...h.res, coins: h.res.coins + (g?.coins || 0), crates: [...h.res.crates, ...(g?.crates || [])] };
-    this.openKitchen(h.d, res, () => { this.net.pushState(true); this.net.send('svc', { id: h.d.id, res }); });
+    this.raceWin = this.net.on ? this.raceFirst : null;
+    this.openKitchen(h.d, res, () => { this.net.pushState(true); this.net.send('svc', { id: h.d.id, res, race: this.raceWin }); });
   }
   openKitchen(d, res, beforeStart) {
     this.state.earn(res.coins);
@@ -245,7 +247,7 @@ export class Game {
     stats.stars = stats.served === 0 ? 0 : ratio >= 0.95 && stats.perfect >= stats.served * 0.5 ? 3 : ratio >= 0.75 ? 2 : 1;
     st.d.day++; st.d.tutorial = false; st.rollGoals(); st.save();
     if (this.net.isHost) { this.net.pushState(true); this.net.send('summary', stats); }
-    this.audio.play(stats.stars >= 2 ? 'win' : 'goal');
+    this.audio.play(stats.duel && stats.duel.winner >= 0 ? 'fanfare' : stats.stars >= 2 ? 'win' : 'goal');
     this.ui.summary(stats);
   }
   backToGarage() {
@@ -275,18 +277,29 @@ export class Game {
     n.handle('pos', (m) => { if (this.home) this.home.remote = m; });
     n.handle('go', (m) => { if (this.mode === 'garage') this.startDay(m.id, true); });
     n.handle('arrived', (m) => { this.guestArrived = m; this.beginService(); });
+    n.handle('drv', (m) => { if (this.mode === 'drive') this.drive.partner(m); });
+    n.handle('fin', () => this.raceFinish(1));
     n.handle('svc', (m) => {
-      const d = districtById(m.id); this.waitSvc = false; this.driveResult = m.res;
+      const d = districtById(m.id); this.waitSvc = false; this.driveResult = m.res; this.raceWin = m.race ?? null;
+      if (m.race === 1) this.ui.toast('¡Llegaste primero!'); else if (m.race === 0) this.ui.toast('Kiri llegó primero');
       this.ui.fade(() => { this.setMode('service'); this.bloom.strength = d.night ? 0.6 : 0.2; this.service.start(d.id); });
     });
     n.handle('act', (a) => { if (this.mode === 'service') this.service.run(a); });
     n.handle('ev', (e) => { if (this.mode === 'service') this.service.apply(e); });
-    n.handle('summary', (stats) => { this.service.ended = true; this.audio.play(stats.stars >= 2 ? 'win' : 'goal'); this.ui.summary(stats); });
+    n.handle('summary', (stats) => { this.service.ended = true; this.audio.play(stats.duel && stats.duel.winner >= 0 ? 'fanfare' : stats.stars >= 2 ? 'win' : 'goal'); this.ui.summary(stats); });
+  }
+  // the race to the district: the host's phone decides who got there first
+  raceFinish(who) {
+    const n = this.net;
+    if (n.isGuest && who === 1) { n.send('fin'); return; }
+    if (!n.isHost || this.raceFirst != null) return;
+    this.raceFirst = who;
+    this.ui.driveToast(who === 0 ? '¡Llegas primero!' : `${this.state.d.p2.name} llegó primero`);
   }
   // the shared save changed on the other phone: show it here
   refreshFromState() {
     if (!this.home) return;
-    this.truck.apply(this.state.look()); this.home.placeTruck(); this.home.interior.refresh();
+    this.truck.apply(this.state.look()); this.home.placeTruck(); this.home.interior.refresh(); this.home.houses?.forEach((h) => h.refresh());
     if (this.home.bao && this.home.ch[1].c.model !== this.state.d.p2.model) this.home.setPartnerModel(this.state.d.p2.model);
     this.home.dressChef();
     this.ui?.refreshTop(); this.ui?.refreshDuo();

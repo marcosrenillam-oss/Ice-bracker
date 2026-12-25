@@ -1,4 +1,5 @@
 // Persistent player state plus the helpers that read and change it.
+import { starterHouse } from './furniture.js';
 import { loadSave, writeSave } from '../engine/save.js';
 import { INGREDIENTS, RECIPES, STARTER_RECIPES, COSMETICS, TRUCK_TIERS, UPGRADES, upg, DISTRICTS, VIPS, GOAL_POOL, BIN_ORDER, WARDROBE, STORY, isFestivalDay } from './data.js';
 
@@ -37,6 +38,8 @@ export class State {
       if (!this.d.equip[k]) this.d.equip[k] = f.equip[k];
     }
     this.d.talked ||= {};
+    this.d.houses ||= [starterHouse(0), starterHouse(1)];
+    this.d.mastery ||= {};
     if (!this.d.wear2) { this.d.wear2 = { ...f.wear2 }; this.d.p2 = { ...f.p2 }; if (!this.d.wardrobe.apron.includes('mint')) this.d.wardrobe.apron.push('mint'); }
     this.d.team ||= { k: 0, b: 0 };
   }

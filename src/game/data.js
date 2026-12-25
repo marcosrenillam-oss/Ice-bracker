@@ -14,8 +14,12 @@ export const INGREDIENTS = {
   cheese:   { name: 'Queso crema', color: '#FFFDF6', cost: 2 },
   ikura:    { name: 'Huevas',      color: '#FF6A1A', cost: 5 },
   eel:      { name: 'Anguila',     color: '#7A3E1D', cost: 6 },
+  tofu:     { name: 'Tofu frito',  color: '#D9A24A', cost: 2 },
+  octopus:  { name: 'Pulpo',       color: '#C9576A', cost: 4 },
+  scallop:  { name: 'Vieira',      color: '#FFE9CF', cost: 5 },
+  mango:    { name: 'Mango',       color: '#FFB12E', cost: 3 },
 };
-export const BIN_ORDER = ['salmon', 'cucumber', 'tuna', 'tamago', 'shrimp', 'avocado', 'crab', 'cheese', 'ikura', 'eel'];
+export const BIN_ORDER = ['salmon', 'cucumber', 'tuna', 'tamago', 'tofu', 'shrimp', 'avocado', 'crab', 'cheese', 'octopus', 'mango', 'ikura', 'scallop', 'eel'];
 
 // kind: form = tap the board, roll = swipe up then slice, slice = slice only, station = poured at a station
 export const RECIPES = {
@@ -35,6 +39,15 @@ export const RECIPES = {
   gunkan:        { name: 'Gunkan de huevas',    kind: 'form',  ing: ['rice', 'nori', 'ikura'], price: 17, learn: 170, rep: 55 },
   ebi_roll:      { name: 'Ebi tempura roll',    kind: 'roll',  ing: ['nori', 'rice', 'shrimp', 'avocado'], price: 17, learn: 160, rep: 70, ura: true },
   unagi:         { name: 'Nigiri de anguila',   kind: 'form',  ing: ['rice', 'eel', 'nori'], price: 18, learn: 220, rep: 90 },
+  inari:         { name: 'Inari',               kind: 'form',  ing: ['rice', 'tofu'], price: 9, learn: 45, rep: 3 },
+  tekka:         { name: 'Tekkamaki',           kind: 'roll',  ing: ['nori', 'rice', 'tuna'], price: 13, learn: 60, rep: 10 },
+  hotate:        { name: 'Nigiri de vieira',    kind: 'form',  ing: ['rice', 'scallop'], price: 15, learn: 95, rep: 20 },
+  tako:          { name: 'Nigiri de pulpo',     kind: 'form',  ing: ['rice', 'octopus', 'nori'], price: 13, learn: 80, rep: 28 },
+  spicy_tuna:    { name: 'Spicy tuna roll',     kind: 'roll',  ing: ['nori', 'rice', 'tuna', 'cucumber'], price: 15, learn: 120, rep: 30 },
+  futomaki:      { name: 'Futomaki',            kind: 'roll',  ing: ['nori', 'rice', 'tamago', 'cucumber', 'crab'], price: 20, learn: 150, rep: 45 },
+  mango_roll:    { name: 'Mango roll',          kind: 'roll',  ing: ['nori', 'rice', 'shrimp', 'mango'], price: 19, learn: 170, rep: 60, ura: true },
+  tako_roll:     { name: 'Tako roll',           kind: 'roll',  ing: ['nori', 'rice', 'octopus', 'cucumber', 'avocado'], price: 21, learn: 200, rep: 80, ura: true },
+  rainbow:       { name: 'Rainbow roll',        kind: 'roll',  ing: ['nori', 'rice', 'crab', 'avocado', 'salmon', 'tuna'], price: 30, learn: 320, rep: 140, ura: true },
   dragon:        { name: 'Dragon roll',         kind: 'roll',  ing: ['nori', 'rice', 'shrimp', 'cucumber', 'eel', 'avocado'], price: 28, learn: 300, rep: 120, ura: true },
 };
 export const STARTER_RECIPES = ['onigiri', 'nigiri_salmon', 'maki_cucumber', 'tea'];
@@ -60,16 +73,25 @@ export const DISTRICTS = [
     fav: ['nigiri_tuna', 'sashimi', 'maki_salmon', 'miso', 'nigiri_ebi', 'unagi'] },
   { id: 'campus', name: 'Campus Bambú', rep: 35, fuel: 10, tip: 0.95, rate: 1.4, drive: 16, theme: 'campus',
     blurb: 'Estudiantes con prisa: muchos clientes, propinas justas.', species: ['rabbit', 'panda', 'fox', 'cat', 'monkey', 'dog', 'deer'],
-    fav: ['onigiri', 'maki_cucumber', 'maki_salmon', 'california', 'temaki', 'tea'] },
+    fav: ['onigiri', 'maki_cucumber', 'maki_salmon', 'california', 'temaki', 'tea', 'inari', 'tekka', 'spicy_tuna'] },
   { id: 'playa', name: 'Playa Coral', rep: 65, fuel: 18, tip: 1.35, rate: 1.15, drive: 20, theme: 'beach',
     blurb: 'Surfistas al atardecer. Temakis, gunkan y bebidas frías.', species: ['fox', 'penguin', 'rabbit', 'bear', 'monkey', 'bird', 'bigcat'],
-    fav: ['temaki', 'gunkan', 'california', 'tea', 'ebi_roll', 'nigiri_ebi'] },
+    fav: ['temaki', 'gunkan', 'california', 'tea', 'ebi_roll', 'nigiri_ebi', 'mango_roll'] },
   { id: 'festival', name: 'Festival de Faroles', rep: 15, fuel: 15, tip: 1.5, rate: 1.5, drive: 15, theme: 'festival', night: true, festival: true,
     blurb: 'Noche de festival junto al mar. Un camión rival compite por la clientela: véndele más que él.', species: ['cat', 'rabbit', 'fox', 'panda', 'bear', 'penguin', 'pig', 'bigcat', 'big', 'dog'],
     fav: ['onigiri', 'nigiri_salmon', 'maki_salmon', 'tea', 'temaki', 'california', 'miso'] },
+  { id: 'onsen', name: 'Pueblo Onsen', rep: 45, fuel: 16, tip: 1.3, rate: 1, drive: 19, theme: 'onsen',
+    blurb: 'Aguas termales entre montañas. Clientes sin prisa que adoran lo tradicional.', species: ['bear', 'deer', 'monkey', 'rabbit', 'panda', 'big'],
+    fav: ['inari', 'nigiri_tamago', 'miso', 'tea', 'futomaki', 'tako', 'onigiri'], patience: 1.25 },
+  { id: 'lonja', name: 'Lonja del Alba', rep: 85, fuel: 20, tip: 1.45, rate: 1.25, drive: 21, theme: 'market', dawn: true,
+    blurb: 'El mercado de pescado al amanecer. Pescadores que saben lo que es fresco: vieira, pulpo y atún.', species: ['penguin', 'bear', 'cat', 'pig', 'fox', 'big', 'bird'],
+    fav: ['hotate', 'tako', 'tekka', 'sashimi', 'nigiri_tuna', 'spicy_tuna', 'unagi', 'miso'] },
   { id: 'neon', name: 'Barrio Neón', rep: 110, fuel: 25, tip: 1.7, rate: 1.2, drive: 22, theme: 'neon', night: true,
     blurb: 'Noche de letreros y clientes exigentes que pagan muy bien.', species: ['cat', 'fox', 'panda', 'penguin', 'bigcat', 'monkey'],
-    fav: ['dragon', 'philly', 'unagi', 'gunkan', 'sashimi', 'ebi_roll'] },
+    fav: ['dragon', 'philly', 'unagi', 'gunkan', 'sashimi', 'ebi_roll', 'spicy_tuna', 'mango_roll'] },
+  { id: 'templo', name: 'Colina del Templo', rep: 150, fuel: 28, tip: 1.9, rate: 1.1, drive: 24, theme: 'temple',
+    blurb: 'Escalinatas, toriis y farolillos al caer la tarde. Los pedidos más largos y las mejores propinas.', species: ['fox', 'deer', 'rabbit', 'bigcat', 'monkey', 'bird', 'panda'],
+    fav: ['rainbow', 'dragon', 'tako_roll', 'hotate', 'gunkan', 'futomaki', 'mango_roll', 'tea'], long: true },
 ];
 export const isFestivalDay = (day) => day >= 3 && day % 4 === 3;
 export const districtById = (id) => DISTRICTS.find((d) => d.id === id) || DISTRICTS[0];
@@ -234,6 +256,12 @@ export const VIPS = [
     line: '¡Ola perfecta, temaki perfecto!' },
   { id: 'neko',  name: 'DJ Neko',       species: 'cat',     fur: '#4A4A52', outfit: '#FF8FA3', hat: 'beanie', district: 'neon', fav: 'dragon',
     line: 'Este dragon roll tiene ritmo.' },
+  { id: 'yuzu',  name: 'Señor Yuzu',    species: 'monkey',  fur: '#B98552', outfit: '#E8DCC2', hat: 'headband', district: 'onsen', fav: 'inari',
+    line: 'Después del baño caliente, esto sabe a gloria.' },
+  { id: 'sora',  name: 'Lonjera Sora',  species: 'bear',    fur: '#8A5A3C', outfit: '#3A7CA5', hat: 'cap', district: 'lonja', fav: 'hotate',
+    line: 'Esta vieira la pesqué yo esta mañana. Y tú la has bordado.' },
+  { id: 'inaba', name: 'Sacerdotisa Inaba', species: 'fox', fur: '#F6F1EA', outfit: '#C8303A', hat: 'flower', district: 'templo', fav: 'rainbow',
+    line: 'Siete colores, como siete deseos.' },
 ];
 export const VIP_GIFTS = { 3: { money: 80 }, 6: { money: 180 }, 10: { money: 400 } };
 

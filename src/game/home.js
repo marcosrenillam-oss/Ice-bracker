@@ -8,6 +8,7 @@ import { groundTex, canvasTex, signTex } from './tex.js';
 import { mat } from './food.js';
 import { Customer } from './customer.js';
 import { Interior, coverOffset } from './interior.js';
+import { House } from './house.js';
 import { WARDROBE, NEIGHBORS, VIPS } from './data.js';
 
 const CH = 1.35;            // characters are a bit bigger out here so they read on a phone
@@ -51,6 +52,7 @@ export class Home {
     this.ch.forEach((h) => this.addRing(h));
     this.dressWho = 0;
     this.interior = new Interior(game);
+    this.houses = [new House(game, 0), new House(game, 1)];
     this.spawnNeighbors();
     // where you tapped: a soft ring on the ground
     this.marker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24), new THREE.MeshBasicMaterial({ color: '#FFF9F0', transparent: true, opacity: 0, depthWrite: false }));
@@ -174,13 +176,27 @@ export class Home {
     this.addPoi('diary', 'Casa de Hana', 'diary', [house], door.clone().add(new THREE.Vector3(0.4, 0, 0.6)), door.clone().add(new THREE.Vector3(0, 2.6, 0)));
 
     // neighbours' houses around the edge (none on the camera side so they never block the view)
-    const houses = ['a', 'b', 'c', 'd', 'e', 'f', 'h', 'b'];
-    [[-170, 15.5], [-120, 16], [-90, 15.5], [-58, 16], [-20, 16.5], [10, 16.5], [170, 16], [-142, 18.5]].forEach(([deg, r], i) => {
+    const houses = ['a', 'b', 'c', 'd', 'f', 'h', 'b'];
+    [[-170, 15.5], [-120, 16], [-90, 15.5], [-58, 16], [-36, 19], [170, 16], [-142, 18.5]].forEach(([deg, r], i) => {
       const a = THREE.MathUtils.degToRad(deg), x = Math.cos(a) * r, z = Math.sin(a) * r;
       put('city/building-type-' + houses[i], x, z, Math.atan2(-x, -z), 4.2);
     });
     // trees, hedges, lanterns and benches
-    const trees = [[-12, -2, 'sakura'], [-13, 5, 'green'], [-7, 9.5, 'sakura'], [7, 9.5, 'green'], [12.5, 5, 'sakura'], [12, -7, 'green'], [2.5, -10.5, 'sakura'], [-4.5, -10.5, 'green'], [-14, -9, 'green'], [14.5, -2, 'green'], [-10.5, 10.5, 'green'], [10.5, 11, 'sakura'], [0, 12.5, 'green'], [-3.5, 11.5, 'sakura'], [4, 12, 'sakura']];
+    const trees = [[-12, -2, 'sakura'], [-13, 5, 'green'], [-7, 9.5, 'sakura'], [7, 9.5, 'green'], [12.5, 5, 'sakura'], [13.4, -7.4, 'green'], [2.5, -10.5, 'sakura'], [-4.5, -10.5, 'green'], [-14, -9, 'green'], [-10.5, 10.5, 'green'], [10.5, 11, 'sakura'], [0, 12.5, 'green'], [-3.5, 11.5, 'sakura'], [4, 12, 'sakura']];
+    // the two players' houses, facing each other across the east lane
+    this.houseSigns = [];
+    [[0, 11.3, 'city/building-type-c', '#E8455B'], [1, 15.4, 'city/building-type-e', '#3A7CA5']].forEach(([i, hx, key, col]) => {
+      const z = -3.7, r = 0, o = put(key, hx, z, r, 3.0); block(hx, z, 2.0); block(hx - 1.3, z, 1.4); block(hx + 1.3, z, 1.4);
+      const door = new THREE.Vector3(hx, 0, z + 2.3);
+      const post = this.mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), wood); post.position.copy(door).add(new THREE.Vector3(-1.35, 0.75, 0.25)); s.add(post);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.42), new THREE.MeshStandardMaterial({ roughness: 0.6 }));
+      sign.position.copy(post.position).add(new THREE.Vector3(0, 0.85, 0)); sign.rotation.y = r; s.add(sign);
+      this.houseSigns.push({ sign, col, name: null });
+      const mailbox = this.mesh(new THREE.BoxGeometry(0.34, 0.26, 0.24), mat(col, { roughness: 0.5 })); mailbox.position.copy(door).add(new THREE.Vector3(1.4, 1.0, 0.3)); s.add(mailbox);
+      const mpost = this.mesh(new THREE.BoxGeometry(0.07, 0.9, 0.07), wood); mpost.position.copy(mailbox.position).add(new THREE.Vector3(0, -0.5, 0)); s.add(mpost);
+      this.addPoi('house' + i, '', 'house', [o], door.clone().add(new THREE.Vector3(0, 0, 0.8)), door.clone().add(new THREE.Vector3(0, 2.6, 0)));
+    });
+    path(9.5, -0.4, 17, -0.4, 2.4);
     for (const [x, z, k] of trees) { const t = tree(k); t.position.set(x, 0, z); t.scale.multiplyScalar(1.35); s.add(t); block(x, z, 0.7); }
     for (const [x, z, c] of [[-11, 7.5, '#6DB34E'], [11, 8, '#FFB3C7'], [-8, -11, '#6DB34E'], [9, -10, '#5FA33A']]) { const b2 = bush(c); b2.position.set(x, 0, z); b2.scale.multiplyScalar(1.3); s.add(b2); }
     for (let i = 0; i < 10; i++) {
@@ -192,6 +208,14 @@ export class Home {
     for (let i = 0; i < 9; i++) { const a = Math.PI * 0.3 + i * 0.16; put('town/hedge-large', Math.cos(a) * 10.4, Math.sin(a) * 10.4, -a, 1.8); }
     put('town/cart', -6.8, 1.8, 1.0, 1.6); block(-6.8, 1.8, 1.0);
   }
+  // the name boards by the houses' doors follow the players' names
+  refreshHouseSigns() {
+    this.houseSigns?.forEach((h, i) => {
+      const name = this.houseName(i); if (h.name === name) return; h.name = name;
+      h.sign.material.map = signTex('Casa de ' + name, h.col, '#FFF9F0', '#FFD98A'); h.sign.material.needsUpdate = true;
+    });
+  }
+  houseName(i) { return i ? this.game.state.d.p2.name : 'Kiri'; }
   mesh(g, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o; }
 
   addPoi(id, label, icon, objs, at, labelPos) {
@@ -235,10 +259,10 @@ export class Home {
   renderLabels() {
     const st = this.game.state, tips = st.tipPair(), buff = st.buff();
     const items = this.view === 'out'
-      ? [...this.pois.map((p) => ({ id: p.id, text: p.id === 'truck' ? (st.d.equip.sign === 'off' ? 'Tu camión' : st.d.signText) : p.label, cls: 'place ' + p.icon })),
+      ? [...this.pois.map((p) => ({ id: p.id, text: p.id === 'truck' ? (st.d.equip.sign === 'off' ? 'Tu camión' : st.d.signText) : p.id.startsWith('house') ? 'Casa de ' + this.houseName(+p.id.slice(5)) : p.label, cls: 'place ' + p.icon })),
         ...this.npcs.map((n) => ({ id: 'npc:' + n.def.id, text: n.def.name, cls: 'npc' + (!buff && tips.includes(n.def.id) ? ' tip' : '') })),
         ...this.visitors.map((n) => ({ id: 'vip:' + n.def.id, text: n.def.name, cls: 'npc friend' }))]
-      : this.interior.hot.map((h) => ({ id: 'in:' + h.id, text: h.label, cls: 'place ' + h.id }));
+      : this.place.hot.map((h) => ({ id: 'in:' + h.id, text: h.label, cls: 'place ' + h.id }));
     this.labelBox.innerHTML = items.map((it) => `<button class="plabel ${it.cls}" data-poi="${it.id}"><span>${it.text}</span></button>`).join('');
     this.labelEls = [...this.labelBox.children];
     this.labelKey = JSON.stringify(items.map((i) => i.id + i.cls + i.text));
@@ -248,7 +272,7 @@ export class Home {
       const list = id.startsWith('npc:') ? this.npcs : this.visitors, n = list.find((x) => x.def.id === id.slice(4));
       return n ? n.cust.group.position.clone().add(new THREE.Vector3(0, 1.25, 0)) : null;
     }
-    if (id.startsWith('in:')) { const h = this.interior.hot.find((x) => 'in:' + x.id === id); return h ? new THREE.Vector3().setFromMatrixPosition(h.obj.matrixWorld).add(new THREE.Vector3(0, h.id === 'exit' ? 0.75 : h.id === 'kiri' ? 0.5 : 0.95, 0)) : null; }
+    if (id.startsWith('in:')) { const h = this.place.hot.find((x) => 'in:' + x.id === id); return h ? new THREE.Vector3().setFromMatrixPosition(h.obj.matrixWorld).add(new THREE.Vector3(0, h.id === 'exit' ? 0.75 : h.id === 'kiri' ? 0.5 : 0.95, 0)) : null; }
     return this.pois.find((p) => p.id === id)?.labelPos?.clone() || null;
   }
   updateLabels() {
@@ -256,9 +280,9 @@ export class Home {
     this.labelBox.classList.toggle('hidden', !this.active || this.cover > 0);
     if (this.cover > 0 || !this.active) return;
     const st = this.game.state;
-    const key = JSON.stringify([this.view, st.buff(), st.tipPair(), st.d.signText, st.d.equip.sign, this.visitors.length, this.interior.hot.length]);
+    const key = JSON.stringify([this.view, this.where, st.buff(), st.tipPair(), st.d.signText, st.d.equip.sign, st.d.p2.name, this.visitors.length, this.place.hot.length]);
     if (key !== this.lkey) { this.lkey = key; this.renderLabels(); }
-    const cam = this.view === 'out' ? this.camera : this.interior.camera;
+    const cam = this.view === 'out' ? this.camera : this.place.camera;
     for (const el of this.labelEls) {
       const p = this.labelAnchor(el.dataset.poi); if (!p) continue;
       p.project(cam);
@@ -271,6 +295,11 @@ export class Home {
     }
   }
 
+  // the indoor place on show: the truck's kitchen, or one of the two houses
+  get place() { return this.where[0] === 'h' ? this.houses[+this.where[1]] : this.interior; }
+  placeOf(w) { return w && w[0] === 'h' ? this.houses[+w[1]] : this.interior; }
+  get inHouse() { return this.where[0] === 'h' ? this.houses[+this.where[1]] : null; }
+
   // ---------------- lifecycle ----------------
   start(truck) {
     this.truck = truck; this.scene.add(truck.group);
@@ -279,7 +308,8 @@ export class Home {
     this.placeTruck();
     this.refreshVisitors();
     this.interior.refresh();
-    if (this.where === 'in') this.exit(true);
+    if (this.where !== 'out') this.exit(true);
+    this.houses.forEach((h) => h.refresh());
     this.kiri.group.position.set(TRUCK_AT.x - (truck.boxX || 0), 0, TRUCK_AT.z + truck.W / 2 + 1.2);
     this.kiri.faceYaw = 0.3; this.walk = null;
     this.bao.group.position.copy(this.kiri.group.position).add(new THREE.Vector3(1.2, 0, 0.4)); this.bao.faceYaw = 0.1;
@@ -300,11 +330,12 @@ export class Home {
     this.tierShown = this.game.state.d.tier;
   }
 
-  layout(w, h) { this.w = w; this.h = h; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.interior.layout(w, h); }
+  layout(w, h) { this.w = w; this.h = h; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.interior.layout(w, h); this.houses.forEach((x) => x.layout(w, h)); }
 
   // ---------------- input ----------------
   // a press that turned into a drag: spin the truck or the chef while customising, otherwise a joystick
   dragStart(x, y, who = 0) {
+    const hs = this.inHouse; if (hs?.editing) { this.furnDrag = hs.editDragStart(x, y); if (this.furnDrag) return; }
     if (this.focusMode === 'kiri' || (this.view === 'out' && this.focusMode === 'truck') || this.cover > 0) return;
     const h = this.ch[who], R = this.joyR();
     h.joy = { x0: x, y0: y, vx: 0, vy: 0, m: 0 };
@@ -314,6 +345,8 @@ export class Home {
   }
   joyR() { return 46 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1); }
   drag(dx, dy, x, y, who = 0, first = true) {
+    if (this.furnDrag) { this.inHouse?.editDrag(x, y); return; }
+    if (this.inHouse?.editing) return;
     if (this.focusMode === 'kiri') { if (first) { this.spin += dx * 0.012; this.spinHold = 2; } return; }
     if (this.view === 'out' && this.focusMode === 'truck') { if (first) this.orbit = THREE.MathUtils.clamp(this.orbit - dx * 0.008, -1.4, 1.4); return; }
     const h = this.ch[who], j = h.joy; if (!j) return;
@@ -326,6 +359,7 @@ export class Home {
     h.el.firstChild.style.transform = `translate(${kx * m * R}px, ${ky * m * R}px)`;
   }
   release(who) {
+    if (this.furnDrag) { this.furnDrag = false; this.inHouse?.editDragEnd(); return; }
     for (const h of this.ch) {
       if ((who != null && h.i !== who) || !h.joy) continue;
       h.joy = null; h.el.classList.remove('on');
@@ -333,15 +367,16 @@ export class Home {
     }
   }
   tap(x, y, who = 0) {
+    const hs = this.inHouse; if (hs?.editing) { hs.editTap(x, y); return; }
     if (this.cover > 0) return;
-    const cam = this.view === 'out' ? this.camera : this.interior.camera;
+    const cam = this.view === 'out' ? this.camera : this.place.camera;
     const ndc = new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1);
     this.ray.setFromCamera(ndc, cam);
     if (this.view === 'out') {
       const hit = this.ray.intersectObjects(this.hits, true).find((h) => h.object.userData.poi);
       if (hit) { this.go(hit.object.userData.poi, who); return; }
     } else {
-      const hit = this.ray.intersectObject(this.interior.root, true).find((h) => h.object.userData.hot);
+      const hit = this.ray.intersectObject(this.place.root, true).find((h) => h.object.userData.hot);
       if (hit) { this.go('in:' + hit.object.userData.hot, who); return; }
     }
     const p = new THREE.Vector3();
@@ -349,14 +384,14 @@ export class Home {
     this.walkTo(p, null, null, who);
     this.marker.position.set(p.x, 0.03, p.z); this.marker.material.opacity = 0.9; this.marker.scale.setScalar(0.6);
     this.marker.material.color.set(this.coop ? (who ? '#4FC3D9' : '#FF8A5B') : '#FFF9F0');
-    if (this.view === 'in') this.interior.scene.add(this.marker); else this.scene.add(this.marker);
+    if (this.view === 'in') this.place.scene.add(this.marker); else this.scene.add(this.marker);
   }
 
   // Walk to a place or a person, then do what it's for.
   go(id, who = 0) {
     const ui = this.game.ui, me = this.ch[who].c;
     if (id.startsWith('in:')) {
-      const h = this.interior.hot.find((x) => 'in:' + x.id === id); if (!h) return;
+      const h = this.place.hot.find((x) => 'in:' + x.id === id); if (!h) return;
       this.walkTo(h.at, () => { if (h.id === 'exit') this.exit(); else { if (h.id === 'kiri') this.dressWho = who; ui.homeAction(h.id); } }, id, who);
       return;
     }
@@ -397,16 +432,38 @@ export class Home {
       this.snap = true; this.lkey = null; this.game.audio.play('plop');
     });
   }
+  // into one of the two houses (both chefs on a shared screen; online only yours walks in)
+  enterHouse(i) {
+    const hs = this.houses[i];
+    hs.refresh();
+    this.game.ui.fade(() => {
+      this.where = 'h' + i; this.view = 'in'; this.walk = null; this.walkingTo = null;
+      this.ch.forEach((h, k) => {
+        if (this.online && h.i !== this.meIdx) return;
+        hs.scene.add(h.c.group); h.c.group.scale.setScalar(1.05); h.walk = null; h.following = false;
+        h.c.group.position.copy(hs.door).add(new THREE.Vector3(-0.3 - k * 0.7, 0, 0.3 + k * 0.4)); hs.collide(h.c.group.position); h.c.faceYaw = -Math.PI / 2; h.c.play('idle');
+      });
+      this.snap = true; this.lkey = null; this.game.audio.play('door'); this.game.audio.setTrack('house');
+      this.game.ui.refreshHouseBtn?.();
+    });
+  }
   exit(instant) {
+    const from = this.where;
     const go = () => {
+      this.inHouse?.stopEdit();
       this.where = 'out'; this.view = 'out'; this.walk = null; this.walkingTo = null;
-      const t = this.truck;
+      const t = this.truck, hp = from[0] === 'h' ? this.pois.find((p) => p.id === 'house' + from[1]) : null;
       this.ch.forEach((h, i) => {
         if (this.online && h.i !== this.meIdx) return;
         this.scene.add(h.c.group); h.c.group.scale.setScalar(CH); h.walk = null; h.following = false;
-        h.c.group.position.set(TRUCK_AT.x - t.boxX + i * 1.1, 0, TRUCK_AT.z + t.W / 2 + 1.0 + i * 0.3); h.c.faceYaw = 0; h.c.play('idle');
+        if (hp) { h.c.group.position.copy(hp.at).add(new THREE.Vector3(-0.6 + i * 1.1, 0, 0)); h.c.faceYaw = 0; }
+        else { h.c.group.position.set(TRUCK_AT.x - t.boxX + i * 1.1, 0, TRUCK_AT.z + t.W / 2 + 1.0 + i * 0.3); h.c.faceYaw = 0; }
+        h.c.play('idle');
       });
       this.snap = true; this.lkey = null;
+      if (hp) this.game.audio.play('door');
+      this.game.audio.setTrack('home');
+      this.game.ui.refreshHouseBtn?.();
     };
     if (instant) go(); else this.game.ui.fade(go);
   }
@@ -417,9 +474,9 @@ export class Home {
       this.walk = null; this.walkingTo = null; this.release(); for (const h of this.ch) { h.c.play('idle'); h.following = false; }
       this.spin = 0; this.spinHold = 1.2;
       const p = me.group.position;
-      if (this.where === 'in') { // the middle of the kitchen, clear of the walls; the other chef steps aside
-        const b = this.interior.bounds; p.set((b.x0 + b.x1) / 2, 0, this.interior.D * 0.12);
-        other.group.position.set(b.x0 + 0.35, 0, this.interior.D * 0.12); other.faceYaw = Math.PI / 2;
+      if (this.where !== 'out') { // the middle of the room, clear of the walls; the other chef steps aside
+        const pl = this.place, b = pl.bounds; p.set((b.x0 + b.x1) / 2, 0, pl.D * 0.12);
+        other.group.position.set(b.x0 + 0.35, 0, pl.D * 0.12); other.faceYaw = Math.PI / 2;
       } else if (other.group.position.distanceTo(p) < 1.6) other.group.position.copy(p).add(new THREE.Vector3(1.7, 0, -0.6));
       this.pedestal.position.set(p.x, 0, p.z);
       this.pedestal.scale.setScalar(me.group.scale.x / CH);
@@ -427,6 +484,7 @@ export class Home {
     }
     this.focusMode = mode; this.cover = cover; this.orbit = 0;
     if (mode === 'room') { this.interior.refresh(); this.view = 'in'; }
+    else if (mode === 'house') this.view = 'in';
     else if (mode === 'truck') this.view = 'out';
     else this.view = this.where;
     this.snap = true;
@@ -454,6 +512,7 @@ export class Home {
     if (!this.active) return;
     this.t += dt;
     if (this.game.state.d.tier !== this.tierShown) { this.placeTruck(); this.interior.refresh(); }
+    this.refreshHouseSigns();
     this.moveChefs(dt); this.sendPos(dt);
     const k = this.kiri;
     for (const h of this.ch) { h.c.update(dt, 'idle'); h.ring.visible = (this.coop || this.online) && this.focusMode !== 'kiri'; }
@@ -480,12 +539,13 @@ export class Home {
       this.game.bloom.strength = 0.25;
       this.game.renderScene(this.scene, this.camera);
     } else {
-      this.interior.update(dt, this.t);
-      if (this.focusMode === 'kiri' && this.where === 'in') this.updateCamera(dt, this.interior.camera);
-      else this.interior.updateCamera(this.where === 'in' ? (this.coop && !this.online ? (k.group.position.x + this.bao.group.position.x) / 2 : this.mine.group.position.x) : 0, dt, this.snap, this.cover);
+      const pl = this.focusMode === 'room' ? this.interior : this.place;
+      pl.update(dt, this.t);
+      if (this.focusMode === 'kiri' && this.where !== 'out') this.updateCamera(dt, pl.camera);
+      else pl.updateCamera(this.where !== 'out' ? (this.coop && !this.online ? (k.group.position.x + this.bao.group.position.x) / 2 : this.mine.group.position.x) : 0, dt, this.snap, this.cover);
       this.snap = false;
       this.game.bloom.strength = 0.06; // the bright little kitchen washes out with more
-      this.game.renderScene(this.interior.scene, this.interior.camera);
+      this.game.renderScene(pl.scene, pl.camera);
     }
     this.updateLabels();
   }
@@ -540,13 +600,14 @@ export class Home {
       if (h.steering && !h.joy) { h.steering = false; k.play('idle'); }
       return false;
     }
-    const cam = this.view === 'out' ? this.camera : this.interior.camera;
+    const cam = this.view === 'out' ? this.camera : this.place.camera;
     const f = cam.getWorldDirection(new THREE.Vector3()); f.y = 0; f.normalize();
     const r = new THREE.Vector3(-f.z, 0, f.x);
     const d = r.multiplyScalar(vx).addScaledVector(f, -vy).normalize();
     h.walk = null; if (h.i === this.meIdx) this.walkingTo = null;
     const p = k.group.position;
     p.addScaledVector(d, WALK * (0.35 + 0.75 * m) * dt);
+    this.footstep(h, dt * (0.5 + 0.6 * m));
     this.collide(p, h);
     k.faceYaw = Math.atan2(d.x, d.z);
     if (!h.steering || k.current !== k.actions.walk) { h.steering = true; k.play('walk'); }
@@ -566,6 +627,7 @@ export class Home {
       if (dist < 0.08) { this.arrive(h); continue; }
       d.normalize();
       const step = Math.min(dist, WALK * dt);
+      this.footstep(h, dt);
       const before = p.clone();
       p.addScaledVector(d, step);
       this.collide(p, h);
@@ -576,10 +638,16 @@ export class Home {
       if (w.stuck > 0.35) this.arrive(h, dist < 1.6);
     }
   }
+  // soft footsteps under your own chef (wood indoors, grass and stone outside)
+  footstep(h, dt) {
+    if (this.online && h.i !== this.meIdx) return;
+    h.stepT = (h.stepT || 0) - dt;
+    if (h.stepT <= 0) { h.stepT = 0.34; this.game.audio.play('step', { soft: this.where === 'out' }); }
+  }
   // online: the partner's chef goes where their phone says, smoothly, in whichever place they are
   remoteMove(h, dt) {
     const m = this.remote, c = h.c; if (!m) return;
-    const scene = m.in ? this.interior.scene : this.scene;
+    const scene = m.in ? this.placeOf(m.in === true ? 'in' : m.in).scene : this.scene;
     if (c.group.parent !== scene) { scene.add(c.group); c.group.scale.setScalar(m.in ? 1.05 : CH); c.group.position.set(m.x, 0, m.z); }
     const p = c.group.position, to = new THREE.Vector3(m.x, 0, m.z), d = p.distanceTo(to);
     if (d > 4) p.copy(to); else p.lerp(to, 1 - Math.exp(-dt * 10));
@@ -592,13 +660,13 @@ export class Home {
     if (!this.online || (this.posT = (this.posT || 0) - dt) > 0) return;
     this.posT = 0.1;
     const h = this.ch[this.meIdx], p = h.c.group.position;
-    this.game.net.send('pos', { x: +p.x.toFixed(3), z: +p.z.toFixed(3), y: +h.c.faceYaw.toFixed(3), w: h.c.current === h.c.actions.walk, in: this.where === 'in' });
+    this.game.net.send('pos', { x: +p.x.toFixed(3), z: +p.z.toFixed(3), y: +h.c.faceYaw.toFixed(3), w: h.c.current === h.c.actions.walk, in: this.where === 'out' ? false : this.where });
   }
   // playing alone, the partner trots after Kiri and stops a step away
   follow(h, dt) {
     if (this.focusMode === 'kiri') return;
     const k = this.kiri.group.position, c = h.c, p = c.group.position, d = p.distanceTo(k);
-    if (d > (this.where === 'in' ? 6 : 9)) { p.copy(k).add(new THREE.Vector3(0.9, 0, 0.6)); this.collide(p, h); return; } // lost behind something: catch up
+    if (d > (this.where !== 'out' ? 6 : 9)) { p.copy(k).add(new THREE.Vector3(0.9, 0, 0.6)); this.collide(p, h); return; } // lost behind something: catch up
     if (d > 2.0 || (h.following && d > 1.25)) {
       const tgt = k.clone().addScaledVector(p.clone().sub(k).setY(0).normalize(), 1.1), dir = tgt.sub(p).setY(0);
       const step = Math.min(dir.length(), WALK * (d > 3.5 ? 1.25 : 0.95) * dt); dir.normalize();
@@ -619,9 +687,11 @@ export class Home {
       if (dd < 0.75 && dd > 1e-4) { p.x = o.x + dx / dd * 0.75; p.z = o.z + dz / dd * 0.75; }
       if (this.coop && this.where === 'out' && dd > MAXSEP) { p.x = o.x + dx / dd * MAXSEP; p.z = o.z + dz / dd * MAXSEP; }
     }
-    if (this.where === 'in') { this.interior.collide(p); return; }
+    if (this.where !== 'out') { this.place.collide(p); return; }
+    // the plaza is round; the lane to the houses goes further east
     const r0 = Math.hypot(p.x, p.z);
-    if (r0 > RADIUS) { p.x *= RADIUS / r0; p.z *= RADIUS / r0; }
+    if (p.x > 8 && p.z > -1.5 && p.z < 1.2) p.x = Math.min(p.x, 17);
+    else if (r0 > RADIUS) { p.x *= RADIUS / r0; p.z *= RADIUS / r0; }
     for (const o of this.obst) {
       const dx = p.x - o.x, dz = p.z - o.z, dd = Math.hypot(dx, dz), r = o.r + 0.3;
       if (dd < r && dd > 1e-4) { p.x = o.x + dx / dd * r; p.z = o.z + dz / dd * r; }

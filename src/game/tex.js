@@ -87,7 +87,7 @@ export const noriTex = () => canvasTex('nori', 256, 256, (g, w, h) => {
 
 export function fishTex(type) {
   return canvasTex('fish:' + type, 256, 128, (g, w, h) => {
-    const base = { salmon: '#FF8550', tuna: '#D0364A', eel: '#6E3418', shrimp: '#FFF0E6', tamago: '#FFD447', crab: '#FFF6EE', cheese: '#FFFDF6' }[type] || '#ccc';
+    const base = { salmon: '#FF8550', tuna: '#D0364A', eel: '#6E3418', shrimp: '#FFF0E6', tamago: '#FFD447', crab: '#FFF6EE', cheese: '#FFFDF6', octopus: '#F7E6E2', scallop: '#FFF0DC' }[type] || '#ccc';
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     if (type === 'salmon') {
       for (let x = -40; x < w + 40; x += 30) { g.strokeStyle = 'rgba(255,236,220,.95)'; g.lineWidth = 6; g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + 20, h / 2, x - 6, h); g.stroke(); }
@@ -103,6 +103,13 @@ export function fishTex(type) {
     } else if (type === 'tamago') {
       for (let y = 8; y < h; y += 18) { g.fillStyle = 'rgba(230,160,30,.35)'; g.fillRect(0, y, w, 4); }
       seed(3); for (let i = 0; i < 30; i++) { g.fillStyle = 'rgba(200,120,20,.25)'; g.beginPath(); g.arc(rand() * w, rand() * h, 3 + rand() * 6, 0, 7); g.fill(); }
+    } else if (type === 'octopus') {
+      // purple-red skin along one edge with little suckers, pale flesh
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#8E2B48'); gr.addColorStop(0.34, '#C9576A'); gr.addColorStop(0.5, '#F7E6E2'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let x = 14; x < w; x += 30) { g.fillStyle = '#F3C9CF'; g.beginPath(); g.arc(x, h * 0.16, 7, 0, 7); g.fill(); g.fillStyle = '#B8475E'; g.beginPath(); g.arc(x, h * 0.16, 3, 0, 7); g.fill(); }
+    } else if (type === 'scallop') {
+      const gr = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w * 0.6); gr.addColorStop(0, '#FFF7EC'); gr.addColorStop(1, '#F2D7B4'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let x = 6; x < w; x += 16) { g.fillStyle = 'rgba(230,190,150,.25)'; g.fillRect(x, 0, 3, h); }
     } else if (type === 'crab') {
       g.fillStyle = '#F04E3E'; g.fillRect(0, 0, w, h * 0.42);
       for (let x = 0; x < w; x += 8) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x, 0, 2, h); }

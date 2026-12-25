@@ -259,6 +259,55 @@ export function yatai(color = '#E8455B', lamps) {
   for (const x of [-0.85, 0.85]) { const l = M(G('ylamp', () => new THREE.SphereGeometry(0.12, 12, 10)), lm, x, 1.95, 0.7); l.scale.y = 1.3; g.add(l); }
   return g;
 }
+// A vermilion torii gate.
+export function torii(color = '#D2432E') {
+  const g = new THREE.Group(), m = mat(color, { roughness: 0.55 }), k = mat('#2A2422', { roughness: 0.6 });
+  for (const x of [-1.1, 1.1]) { g.add(M(G('tpost', () => new THREE.CylinderGeometry(0.11, 0.13, 3.2, 12)), m, x, 1.6, 0)); g.add(M(G('tfoot', () => new THREE.CylinderGeometry(0.15, 0.15, 0.25, 12)), k, x, 0.12, 0)); }
+  g.add(M(rb(2.7, 0.16, 0.22, 0.03), m, 0, 2.6, 0));
+  const top = M(G('ttop', () => { const b = new RoundedBoxGeometry(3.3, 0.2, 0.3, 2, 0.04); const p = b.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 1.65; p.setY(i, p.getY(i) + x * x * 0.16); } b.computeVertexNormals(); return b; }), k, 0, 3.25, 0); g.add(top);
+  g.add(M(rb(3.1, 0.12, 0.26, 0.03), m, 0, 3.08, 0));
+  g.add(M(rb(0.2, 0.5, 0.06, 0.02), m, 0, 2.85, 0.1));
+  return g;
+}
+// A small three-roof pagoda.
+export function pagoda(wall = '#F4EBDD', roof = '#3E4A52') {
+  const g = new THREE.Group(), wm = mat(wall, { roughness: 0.9 }), rm = mat(roof, { roughness: 0.6, flatShading: true }), red = mat('#C8402E', { roughness: 0.6 });
+  for (let i = 0; i < 3; i++) {
+    const s = 1 - i * 0.22, y = i * 1.35;
+    g.add(M(new THREE.BoxGeometry(2 * s, 1.1, 2 * s), wm, 0, y + 0.55, 0));
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(M(G('pgp', () => new THREE.BoxGeometry(0.12, 1.1, 0.12)), red, x * s * 0.95, y + 0.55, z * s * 0.95));
+    const r = M(G('pgr', () => new THREE.ConeGeometry(Math.SQRT1_2, 0.5, 4, 1)), rm, 0, y + 1.32, 0); r.rotation.y = Math.PI / 4; r.scale.set(3.2 * s, 1, 3.2 * s); g.add(r);
+  }
+  g.add(M(G('pgs', () => new THREE.CylinderGeometry(0.04, 0.06, 1.4, 6)), mat('#B89A4E', { metalness: 0.5, roughness: 0.4 }), 0, 4.6, 0));
+  return g;
+}
+// A soft low-poly mountain for skylines.
+export function mountain(color = '#7E9A86', snow = true) {
+  const g = new THREE.Group();
+  const m = M(new THREE.ConeGeometry(6 + srand() * 3, 7 + srand() * 4, 7, 1), mat(color, { roughness: 1, flatShading: true }), 0, 3.5, 0, false); m.rotation.y = srand() * 3; g.add(m);
+  if (snow) { const c = M(new THREE.ConeGeometry(2.1, 2.3, 7, 1), mat('#F7F4EE', { roughness: 0.9, flatShading: true }), 0, 3.5 + m.geometry.parameters.height / 2 - 1.1, 0, false); c.rotation.y = m.rotation.y; c.scale.setScalar(m.geometry.parameters.radius / 7); c.position.y = m.geometry.parameters.height - 1.1 * c.scale.y; g.add(c); }
+  return g;
+}
+// Rising steam puffs (animated).
+export function steam(count = 26, area = 4) {
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) { pos[i * 3] = (srand() - 0.5) * area; pos[i * 3 + 1] = srand() * 2.5; pos[i * 3 + 2] = (srand() - 0.5) * area * 0.5; }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#FFFFFF', size: 0.9, map: radialTex('steam', 'rgba(255,255,255,1)'), transparent: true, opacity: 0.35, depthWrite: false }));
+  p.userData.steam = { area }; return p;
+}
+export function rock(s = 1) { const m = model('town/' + (srand() < 0.5 ? 'rock-large' : 'rock-small'), null, 1.6 * s); m.children[0].rotation.y = srand() * 6; return m; }
+// A fish stall at the morning market: crates of ice and fish under a striped awning.
+export function fishStall(color = '#3A7CA5', lamps) {
+  const g = yatai(color, lamps);
+  const ice = mat('#DDF1F7', { roughness: 0.2 });
+  for (let i = 0; i < 3; i++) {
+    g.add(M(rb(0.5, 0.08, 0.42, 0.02), ice, -0.6 + i * 0.6, 0.94, 0.05));
+    for (let k = 0; k < 3; k++) { const f = M(G('sfish', () => new THREE.CapsuleGeometry(0.05, 0.2, 4, 8)), mat(['#9FB4C4', '#FF8E5E', '#D93A4E'][(i + k) % 3], { roughness: 0.35 }), -0.6 + i * 0.6, 1.0, -0.1 + k * 0.12); f.rotation.z = Math.PI / 2; g.add(f); }
+  }
+  return g;
+}
+
 // Fireworks: bursts of glowing points that bloom picks up.
 export function fireworks() {
   const g = new THREE.Group(); g.userData.fireworks = { t: 1.5, bursts: [] };
@@ -278,7 +327,7 @@ function burstFirework(g) {
 export function backdrop(theme, lamps, glow) {
   const g = new THREE.Group();
   seed(theme.length * 101 + 7);
-  const groundKind = { sakura: 'grass', harbor: 'planks', campus: 'tiles', beach: 'sand', neon: 'neon', home: 'tiles', festival: 'planks' }[theme] || 'grass';
+  const groundKind = { sakura: 'grass', harbor: 'planks', campus: 'tiles', beach: 'sand', neon: 'neon', home: 'tiles', festival: 'planks', onsen: 'grass', market: 'planks', temple: 'tiles' }[theme] || 'grass';
   const gt = groundTex(groundKind); gt.repeat.set(16, 16);
   const ground = M(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }), 0, 0, -20, false); ground.rotation.x = -Math.PI / 2; g.add(ground);
   // the pavement in front of the truck where customers queue
@@ -339,6 +388,39 @@ export function backdrop(theme, lamps, glow) {
     for (let r = 0; r < 3; r++) { const sl = stringLights(26, lamps, ['#FF5A4E', '#FFD35F', '#FFF1C9']); sl.position.set(0, 1.85 + r * 0.35, -3.4 - r * 2.4); g.add(sl); }
     for (let i = 0; i < 4; i++) place(jpHouse('#3A3550', '#22283A'), -16 + i * 10, -13, 1.1);
     g.add(fireworks());
+  } else if (theme === 'onsen') {
+    for (let i = 0; i < 5; i++) { const m = mountain(['#7E9A86', '#6E8C7A', '#8AA592'][i % 3]); m.position.set(-30 + i * 15 + srand() * 4, 0, -40 - srand() * 6); g.add(m); }
+    const pool = water(7, 2.6, '#8FD3D6'); pool.position.set(-1, 0.05, -8.6); g.add(pool);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; place(rock(0.7), -1 + Math.cos(a) * 3.8, -8.6 + Math.sin(a) * 1.6, 1); }
+    { const st = steam(34, 6); st.position.set(-1, 0.3, -8.6); g.add(st); }
+    place(jpHouse('#E9DCC6', '#4A3A2E'), -9, -11, 1.25, 0.1); place(jpHouse('#F1E6D2', '#4A3A2E'), 8.5, -12, 1.3, -0.15);
+    for (let i = 0; i < 7; i++) place(bamboo(), -13 + i * 4.2 + srand(), -6.4 - srand() * 1.2, 0.95);
+    for (let i = 0; i < 5; i++) place(tree(i % 2 ? 'maple' : 'green'), -14 + i * 7, -14 - srand() * 3, 1.25);
+    place(stoneLantern(lamps), -5.2, -5); place(stoneLantern(lamps), 5.2, -5);
+    const noren = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.7), new THREE.MeshStandardMaterial({ map: signTex('Onsen ♨', '#2B4C7E'), roughness: 0.6 }));
+    noren.position.set(-9, 3.6, -9.6); g.add(noren);
+    const sl = stringLights(10, lamps, ['#FFD98A', '#FFF1C9']); sl.position.set(0, 3.2, -4.3); g.add(sl);
+  } else if (theme === 'market') {
+    const sea = water(90, 40, '#7FB8D8'); sea.position.set(0, -0.25, -32); g.add(sea);
+    ground.scale.set(1, 0.4, 1); ground.position.z = -7;
+    const cols = ['#3A7CA5', '#E8455B', '#F2C14E', '#5FA33A'];
+    [-10.5, -6.6, -2.7, 2.7, 6.6, 10.5].forEach((x, i) => place(fishStall(cols[i % 4], lamps), x, -6 - srand() * 0.5, 1, (srand() - 0.5) * 0.2));
+    for (let i = 0; i < 10; i++) place(srand() < 0.6 ? crate(['#7FA0B8', '#C98B55', '#9FB4C4'][i % 3]) : barrel(), -12 + i * 2.6 + srand(), -9.2 - srand(), 1, srand());
+    place(boat('#3A7CA5'), -7, -15, 1.3, 0.2); place(boat('#E8455B'), 6, -16, 1.4, -0.3);
+    for (let i = 0; i < 3; i++) place(building(['#B7D3E3', '#F4F1E8', '#E9B9A6'][i], 2, false, { awning: '#3A7CA5', w: 5 }), -14 + i * 14, -12.5, 1, 0);
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.7), new THREE.MeshStandardMaterial({ map: signTex('Lonja del Alba', '#2B4C7E'), roughness: 0.6 }));
+    banner.position.set(0, 3.6, -9.6); g.add(banner);
+  } else if (theme === 'temple') {
+    for (let i = 0; i < 4; i++) { const m = mountain(['#6E8C7A', '#7E9A86'][i % 2], false); m.position.set(-28 + i * 18, 0, -44); m.scale.setScalar(1.2); g.add(m); }
+    // stone steps climbing to the pagoda, toriis along the way
+    const stone = mat('#B9B4AA', { roughness: 0.95 });
+    for (let i = 0; i < 8; i++) g.add(M(new THREE.BoxGeometry(3.4, 0.25, 0.9), stone, 0, 0.12 + i * 0.25, -7 - i * 0.9));
+    place(torii(), 0, -6.4, 1.1); place(torii(), 0, -10, 1); place(torii(), 0, -13.2, 0.95);
+    { const pg = pagoda(); pg.position.set(0, 2, -16.5); pg.scale.setScalar(1.25); g.add(pg); }
+    for (let i = 0; i < 6; i++) { const x = (i % 2 ? 1 : -1) * 2.6; place(stoneLantern(lamps), x, -6.2 - Math.floor(i / 2) * 2.6, 1); }
+    for (let i = 0; i < 8; i++) place(tree(i % 3 ? 'maple' : 'sakura'), (i % 2 ? 1 : -1) * (5 + srand() * 7), -7 - srand() * 9, 1.3);
+    for (let i = 0; i < 6; i++) place(bush('#8BA65A'), -11 + i * 4.4, -5 - srand(), 0.9);
+    const sl = stringLights(12, lamps, ['#FF5A4E', '#FFD35F', '#FFF1C9']); sl.position.set(0, 3.3, -4.3); g.add(sl);
   } else if (theme === 'neon') {
     const signs = [['SUSHI', '#FF5FA2'], ['RAMEN', '#5FE1FF'], ['KARAOKE', '#C77DFF'], ['24H', '#A6FF5F'], ['ARCADE', '#FFD35F']];
     for (let i = 0; i < 7; i++) {
@@ -357,8 +439,9 @@ export function backdrop(theme, lamps, glow) {
 
 // Animate whatever moves in a backdrop: swaying trees, rippling water, falling petals.
 export function animateBackdrop(g, t, dt) {
-  if (!g.userData.anim) { g.userData.anim = []; g.traverse((o) => { if (o.userData.sway !== undefined || o.userData.water || o.userData.petals || o.userData.fireworks) g.userData.anim.push(o); }); }
+  if (!g.userData.anim) { g.userData.anim = []; g.traverse((o) => { if (o.userData.sway !== undefined || o.userData.water || o.userData.petals || o.userData.fireworks || o.userData.steam) g.userData.anim.push(o); }); }
   g.userData.anim.forEach((o) => {
+    if (o.userData.steam) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { let y = p.getY(i) + dt * 0.5; if (y > 2.6) y = 0; p.setY(i, y); } p.needsUpdate = true; }
     if (o.userData.sway !== undefined) o.rotation.z = Math.sin(t * 1.1 + o.userData.sway) * 0.025;
     if (o.userData.water) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 0.7 + t * 1.6) * 0.05 + Math.cos(p.getY(i) * 0.9 + t * 1.2) * 0.05); p.needsUpdate = true; }
     if (o.userData.fireworks) {

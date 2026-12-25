@@ -25,6 +25,16 @@ export async function loadAssets(onProgress) {
   }));
 }
 
+// load more models later (the house furniture is only needed once you walk into a house)
+const pending = {};
+export function ensureModels(keys) {
+  const loader = new GLTFLoader();
+  return Promise.all(keys.filter((k) => !cache[k]).map((key) => (pending[key] ||= loader.loadAsync(`models/${key}.glb`).then((gl) => {
+    gl.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) { o.material.metalness = 0; o.material.roughness = Math.max(0.6, o.material.roughness ?? 0.8); } } });
+    cache[key] = gl.scene;
+  }).catch((e) => console.warn('model', key, e)))));
+}
+
 const tints = {};
 const offsets = {};
 // Furniture and a few town pieces have their pivot on a corner: centre them on the floor so they place like the rest.

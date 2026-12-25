@@ -21,6 +21,8 @@ const rb = (w, h, d, r, s = 3) => new RoundedBoxGeometry(w, h, d, s, r);
 const ease = (k) => 1 - Math.pow(1 - k, 3);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const LEARN_TIMES = 2; // guided makes before a recipe has to be cooked from memory
+const PEEK_SECS = 2.6;
 
 export class Service {
   constructor(game) {
@@ -154,6 +156,8 @@ export class Service {
         <div class="clock"><span>17:00</span><div class="clockbar"><i></i></div><div class="rival hidden" aria-label="Tus ventas contra las del camión rival"><b class="you">0</b><div class="vs"><i class="a"></i><i class="b"></i></div><b class="them">0</b></div></div>
         <button class="pill icon pause" aria-label="Pausa"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
       </div>
+      <div class="duel hidden" aria-label="Puntos de cada uno"><b class="p0"><span class="nm">Kiri</span><em>0</em></b><div class="dbar"><i class="a"></i><i class="b"></i></div><b class="p1"><em>0</em><span class="nm">Bao</span></b></div>
+      ${[0, 1].map((i) => `<button class="turbo tb${i} hidden" aria-label="Activar turbo"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>Turbo</span><i class="tm"></i></button>`).join('')}
       <div class="combo hidden"><b>x2</b><span>combo</span></div>
       <div class="layer bubbles"></div>
       <div class="layer badges"></div>
@@ -170,6 +174,7 @@ export class Service {
       S.trashEl.addEventListener('click', () => this.perform({ t: 'trash', s: S.i }));
     }
     this.$('.dance').addEventListener('click', () => this.perform({ t: 'dance' }));
+    for (const i of [0, 1]) this.$('.tb' + i).addEventListener('click', (e) => { e.stopPropagation(); this.perform({ t: 'turbo', by: i }); });
   }
 
   // ---------------- day lifecycle ----------------
@@ -206,6 +211,14 @@ export class Service {
     this.combo = 0;
     this.stats = { served: 0, lost: 0, earned: 0, tips: 0, bestCombo: 0, rolls: 0, forms: 0, perfect: 0, drinks: 0, rep: 0, vip: null };
     this.vipToday = this.pickVip();
+    // playing together it's also a race: points for every dish you cook, a turbo to charge, golden customers
+    this.duel = this.coop;
+    this.pts = [0, 0]; this.meter = [0, 0]; this.turboT = [0, 0];
+    if (this.duel && this.game.raceWin != null) { this.meter[this.game.raceWin] = 0.5; const w = this.game.raceWin; setTimeout(() => this.toast(`${this.nameOf(w)} llegó primero: empieza con medio turbo`), 1600); }
+    this.game.raceWin = null;
+    this.$('.duel').classList.toggle('hidden', !this.duel);
+    this.$('.duel .p0 .nm').textContent = 'Kiri'; this.$('.duel .p1 .nm').textContent = this.state.d.p2.name;
+    this.refreshDuel();
     this.buff = this.state.buff();
     this.danceCd = 0; this.danceMax = this.buff === 'dance' ? 16 : 32; this.stats.dances = 0;
     this.festival = !!this.district.festival;
@@ -266,7 +279,7 @@ export class Service {
     const L = land ? {
       passY: -0.02, plate: 0.17, plateGap: 0.21,
       tea: [-0.74, -0.35, 0.22], miso: [0.74, -0.35, 0.21], board: [0, -0.41, 0.56], rice: [-0.45, -0.43, 0.25], nori: [0.45, -0.44, 0.24],
-      bins: (n) => n > 7 ? { rows: [-0.62, -0.85], size: 0.19, gap: 0.23 } : { rows: [-0.76], size: n > 5 ? 0.21 : 0.24, gap: n > 5 ? 0.25 : 0.29 },
+      bins: (n) => n > 10 ? { rows: [-0.63, -0.85], size: 0.16, gap: 0.19 } : n > 7 ? { rows: [-0.62, -0.85], size: 0.19, gap: 0.23 } : { rows: [-0.76], size: n > 5 ? 0.21 : 0.24, gap: n > 5 ? 0.25 : 0.29 },
       trash: [0.33, -0.22], guide: [0.66, -0.8],
     } : {
       passY: -0.02, plate: 0.23, plateGap: 0.25,
@@ -278,7 +291,7 @@ export class Service {
     const C = this.coop ? (land ? {
       tea: [0, -0.27, 0.17], miso: [0, -0.56, 0.17],
       st: (sx) => ({ board: [0.5 * sx, -0.38, 0.44], rice: [0.93 * sx, -0.22, 0.18], nori: [0.93 * sx, -0.47, 0.18], trash: [0.24 * sx, -0.19], cx: 0.5 * sx }),
-      bins: (n) => n > 5 ? { rows: [-0.66, -0.88], cols: Math.ceil(n / 2), size: 0.15, gap: 0.17 } : { rows: [-0.75], cols: n, size: 0.16, gap: 0.18 },
+      bins: (n) => n > 10 ? { rows: [-0.69, -0.88], cols: Math.ceil(n / 2), size: 0.112, gap: 0.12 } : n > 5 ? { rows: [-0.66, -0.88], cols: Math.ceil(n / 2), size: 0.15, gap: 0.17 } : { rows: [-0.75], cols: n, size: 0.16, gap: 0.18 },
     } : {
       tea: [-0.09, -0.13, 0.15], miso: [0.09, -0.13, 0.15],
       st: (sx) => ({ board: [0.235 * sx, -0.31, 0.4], rice: [0.37 * sx, -0.5, 0.16], nori: [0.12 * sx, -0.5, 0.16], trash: [0.43 * sx, -0.2], cx: 0.235 * sx }),
@@ -374,7 +387,7 @@ export class Service {
     if (!this.rects || !this.act) return;
     const html = this.act.map((S) => S.bins.map((b, i) => {
       const r = S.rects['bin' + i], n = this.state.stockOf(b.id); if (!r) return '';
-      return `<div class="badge s${S.i} ${n === 0 ? 'out' : n < 4 ? 'low' : ''}" data-i="${i}" style="transform:translate(${r.x}px,${r.y + r.h * 0.42}px)"><b>${n}</b></div>`;
+      return `<div class="badge s${S.i} ${n === 0 ? 'out' : n < 4 ? 'low' : n >= 8 ? 'ok' : ''}" data-i="${i}" style="transform:translate(${r.x}px,${r.y + r.h * 0.42}px)"><b>${n}</b></div>`;
     }).join('')).join('');
     this.$('.badges').innerHTML = html;
     for (const S of this.act) this.on(S, () => this.highlight());
@@ -384,7 +397,7 @@ export class Service {
     if (force || this.moneyShown == null) { this.moneyShown = this.moneyTarget = Math.floor(this.state.money); this.$('.money b').textContent = this.moneyShown; }
     else if (!this.$('.flycoin')) this.moneyTarget = Math.floor(this.state.money);
     const p = clamp(this.time / DAY_SECONDS, 0, 1);
-    const start = this.district.night ? 20 : 16, span = this.district.night ? 5 : 6;
+    const start = this.district.night ? 20 : this.district.dawn ? 5 : 16, span = this.district.night ? 5 : 6;
     const hh = start + p * span, hhI = Math.floor(hh) % 24, mm = Math.floor((hh % 1) * 60 / 10) * 10;
     this.$('.clock span').textContent = this.closing ? 'Cerrando' : `${String(hhI).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
     this.$('.clockbar i').style.width = (p * 100).toFixed(1) + '%';
@@ -482,17 +495,28 @@ export class Service {
     const key = id + '|' + this.items.join(',');
     if (key === this.guideKey) return;
     this.guideKey = key;
-    if (!id || RECIPES[id].kind === 'station') { g.classList.add('hidden'); this.need = null; this.highlight(); return; }
+    if (!id || RECIPES[id].kind === 'station') { g.classList.add('hidden'); this.need = null; this.S.guideOn = false; this.highlight(); return; }
     const R = RECIPES[id];
+    // once a recipe is known by heart there's no guide: you cook from memory (or peek at the order, for a price)
+    this.S.guideOn = this.learning(id);
     const have = [...this.items];
     const chips = R.ing.map((ing) => { const i = have.indexOf(ing); const ok = i >= 0; if (ok) have.splice(i, 1); return `<i class="${ok ? 'ok' : ''}"><img src="${this.game.icons[ing]}" alt="${INGREDIENTS[ing].name}"></i>`; }).join('');
     g.innerHTML = `<img class="dishic" src="${this.game.icons[id]}" alt=""><span>${R.name}</span><div class="chips">${chips}</div>`;
-    g.classList.remove('hidden');
+    g.classList.toggle('hidden', !this.S.guideOn);
     this.need = isPartialOf(this.items, id) ? R.ing.filter((x, i, a) => { const h = this.items.filter((y) => y === x).length, need = a.filter((y) => y === x).length; return h < need; }) : [];
     this.highlight();
   }
+  // still learning this recipe? the first couple of times it's guided, then it's up to your memory
+  learning(id) {
+    if (this.tutorial || this.game.settings.guides === 'always') return true;
+    return (this.state.d.mastery?.[id] || 0) < LEARN_TIMES;
+  }
   highlight() {
-    const S = this.S, c = 's' + S.i, need = new Set(S.need || []), box = this.$('.badges');
+    const S = this.S, c = 's' + S.i, need = new Set(S.guideOn ? S.need || [] : []), box = this.$('.badges');
+    if (!S.guideOn && S.need && !this.game.settings.memoryTold && this.active && !this.tutorial) {
+      this.game.setSettings({ memoryTold: true }); this.paused = !this.online;
+      this.game.ui.modal(`<h1>De memoria</h1><p class="lead">Esta receta ya la has hecho: ahora no hay guía. Recuerda los ingredientes y prepárala tú.</p><p class="note">¿Se te ha olvidado? Toca el bocadillo del cliente para ver la receta un momento, pero ese cliente dejará media propina y no sumará al combo. Las recetas están en el Recetario.</p><button class="cta" data-a="ok">Entendido</button>`, () => { this.game.ui.close(); this.paused = false; });
+    }
     box.querySelectorAll('.badge.' + c).forEach((el) => el.classList.toggle('need', need.has(S.bins[+el.dataset.i]?.id)));
     // rice and nori get a soft ring too
     const mk = (cls, r) => { const e = document.createElement('div'); e.className = 'ring ' + cls; e.style.transform = `translate(${r.x}px,${r.y}px)`; e.style.width = r.w + 'px'; e.style.height = r.h + 'px'; box.appendChild(e); return e; };
@@ -509,6 +533,12 @@ export class Service {
     const inside = (r) => r && Math.abs(x - r.x) < r.w / 2 && Math.abs(y - r.y) < r.h / 2;
     for (const [k, r] of Object.entries(this.rects || {})) if (inside(r)) return { k };
     for (const S of this.act || []) for (const [k, r] of Object.entries(S.rects)) if (inside(r)) return { k, S };
+    // an order bubble: peek at the recipes
+    for (const c of this.customers) {
+      if (c.leaving || !c.arrived || !c.el) continue;
+      const b = c.el.getBoundingClientRect();
+      if (x > b.left - 6 && x < b.right + 6 && y > b.top - 6 && y < b.bottom + 4) return { k: 'peek:' + this.customers.indexOf(c) };
+    }
     // customers: test around their projected body
     for (const c of this.customers) {
       if (c.leaving || !c.arrived) continue;
@@ -523,14 +553,16 @@ export class Service {
     const hit = this.hit(x, y);
     if (!hit) return;
     const h = hit.k, S = hit.S;
+    const by = this.online ? this.game.net.me : S ? S.i : this.coop && x > this.w / 2 ? 1 : 0;
     // online, each phone cooks on its own board (the other one is your partner's)
     if (S && !this.mine(S)) { this.audio.play('tap'); this.wiggleBoard(S); return; }
     if (h.startsWith('bin')) return this.perform({ t: 'add', s: S.i, id: S.bins[+h.slice(3)].id, r: h });
     if (h === 'rice' || h === 'nori') return this.perform({ t: 'add', s: S.i, id: h, r: h });
-    if (h === 'tea' || h === 'miso') return this.perform({ t: 'pour', id: h });
+    if (h === 'tea' || h === 'miso') return this.perform({ t: 'pour', id: h, by });
+    if (h.startsWith('peek:')) { const c = this.customers[+h.slice(5)]; if (c) this.perform({ t: 'peek', c: c.id, by }); return; }
     if (h === 'board') return this.perform({ t: 'board', s: S.i });
-    if (h.startsWith('tray')) { const t = this.tray[+h.slice(4)]; if (t) this.perform({ t: 'tray', p: t.pid }); return; }
-    if (h.startsWith('cust:')) { const c = this.customers[+h.slice(5)]; if (c) this.perform({ t: 'cust', c: c.id }); }
+    if (h.startsWith('tray')) { const t = this.tray[+h.slice(4)]; if (t) this.perform({ t: 'tray', p: t.pid, by }); return; }
+    if (h.startsWith('cust:')) { const c = this.customers[+h.slice(5)]; if (c) this.perform({ t: 'cust', c: c.id, by }); }
   }
   swipe(dx, dy, x0, y0) {
     if (!this.active || this.paused) return;
@@ -568,7 +600,7 @@ export class Service {
     if (a.t === 'tray') {
       const t = this.tray.find((x) => x.pid === a.p); if (!t || t.moving) return;
       const c = this.wantsPlate(t);
-      if (c) return this.emit({ t: 'deliver', p: t.pid, c: c.id, by: a.by });
+      if (c) return this.emit({ t: 'deliver', p: t.pid, c: c.id, by: a.by, g: this.duel ? this.scoreFor(t, c) : null });
       const now = performance.now(), local = !this.online || a.by === this.game.net.me;
       if (t.arm && now - t.arm < 2500) return this.emit({ t: 'discard', p: t.pid, by: a.by });
       t.arm = now; if (local) { this.audio.play('error'); this.toast('Nadie lo pide ahora. Toca otra vez para tirarlo'); this.shake(t.obj); }
@@ -578,7 +610,7 @@ export class Service {
       const c = this.custById(a.c); if (!c || c.leaving || !c.arrived) return;
       const t = this.tray.find((x) => !x.moving && c.order.some((o) => !o.done && o.id === x.id));
       if (!t) { this.audio.play('tap'); c.cust.bounce(0.5); return; }
-      return this.emit({ t: 'deliver', p: t.pid, c: c.id, by: a.by });
+      return this.emit({ t: 'deliver', p: t.pid, c: c.id, by: a.by, g: this.duel ? this.scoreFor(t, c) : null });
     }
     this.emit(a);
   }
@@ -588,6 +620,7 @@ export class Service {
     if (!this.active) return;
     const S = this.stations[e.s ?? 0];
     this.remote = this.online && e.by != null && e.by !== this.game.net.me;
+    this.curBy = e.by ?? e.s ?? 0;
     try {
       this.on(S, () => {
         switch (e.t) {
@@ -599,15 +632,55 @@ export class Service {
           case 'pour': return this.pour(e.id);
           case 'trash': return this.trash();
           case 'dance': return this.dance();
-          case 'deliver': { const t = this.plate(e.p), c = this.custById(e.c); if (!t || !c || t.moving) return this.later(e); return this.deliver(t, c); }
+          case 'turbo': return this.startTurbo(e.by ?? 0);
+          case 'deliver': { const t = this.plate(e.p), c = this.custById(e.c); if (!t || !c || t.moving) return this.later(e); return this.deliver(t, c, e.g); }
           case 'discard': { const t = this.plate(e.p); if (!t) return this.later(e); return this.discard(t); }
           case 'spawn': return this.spawnFrom(e.def);
+          case 'peek': { const c = this.custById(e.c); if (c && !c.leaving) this.peek(c); return; }
           case 'lost': { const c = this.custById(e.c); if (c && !c.leaving) this.loseCustomer(c); return; }
           case 'closing': return this.startClosing();
-          case 'time': this.time = e.v; this.state.d.money = e.m; this.rivalScore = e.r || this.rivalScore; return;
+          case 'time': this.time = e.v; this.state.d.money = e.m; this.rivalScore = e.r || this.rivalScore; if (e.pts) { this.pts = e.pts; this.meter = e.mt; this.turboT = e.tt; this.refreshDuel(); } return;
         }
       });
     } finally { this.remote = false; }
+  }
+  nameOf(i) { return i ? this.state.d.p2.name : 'Kiri'; }
+  // points for a dish, for whoever cooked it: price, faster is better, double in turbo, half if peeked, gold bonus
+  scoreFor(t, c) {
+    const frac = c.patience / c.maxP, by = t.by || 0;
+    let p = RECIPES[t.id].price * (0.6 + 0.6 * frac) * (this.turboT[by] > 0 ? 2 : 1) * (c.peeked ? 0.5 : 1);
+    if (c.gold) p += 15;
+    const m = c.peeked ? 0.05 : 0.16 + 0.14 * frac + (c.gold ? 0.2 : 0);
+    return { by, pts: Math.round(p), m };
+  }
+  award(g, at) {
+    if (!this.duel || !g) return;
+    this.pts[g.by] += g.pts;
+    if (this.turboT[g.by] <= 0) this.meter[g.by] = Math.min(1, this.meter[g.by] + g.m);
+    if (at) this.floater(at.x, at.y - 46, `+${g.pts} ${this.nameOf(g.by)}`, 'duel d' + g.by);
+    if (this.meter[g.by] >= 1 && !this.remote && (!this.online || g.by === this.game.net.me)) this.audio.play('turboReady');
+    this.refreshDuel();
+  }
+  startTurbo(by) {
+    if (!this.duel || this.meter[by] < 1 || this.turboT[by] > 0) return;
+    this.meter[by] = 0; this.turboT[by] = 10;
+    this.audio.play('turbo'); this.buzz([30, 30, 60]);
+    this.banner(`¡Turbo de ${this.nameOf(by)}!`, 'Puntos dobles y cortes rápidos durante 10 s');
+    this.refreshDuel();
+  }
+  refreshDuel() {
+    if (!this.duel) return;
+    const [a, b] = this.pts, tot = Math.max(1, a + b);
+    this.$('.duel .p0 em').textContent = a; this.$('.duel .p1 em').textContent = b;
+    this.$('.duel .dbar .a').style.width = (a + b ? (a / tot) * 100 : 50) + '%';
+    this.$('.duel').classList.toggle('lead0', a > b); this.$('.duel').classList.toggle('lead1', b > a);
+    const me = this.online ? this.game.net.me : null;
+    for (const i of [0, 1]) {
+      const el = this.$('.tb' + i), show = me == null || me === i;
+      el.classList.toggle('hidden', !show);
+      el.classList.toggle('ready', this.meter[i] >= 1 && this.turboT[i] <= 0); el.classList.toggle('on', this.turboT[i] > 0);
+      el.querySelector('.tm').style.height = (this.turboT[i] > 0 ? (this.turboT[i] / 10) * 100 : this.meter[i] * 100) + '%';
+    }
   }
   // a plate still flying to the pass on this phone: try again in a moment
   later(e) { e.tries = (e.tries || 0) + 1; if (e.tries < 20) setTimeout(() => this.apply(e), 100); }
@@ -623,7 +696,7 @@ export class Service {
     if (this.state.stockOf(id) <= 0) { this.toast(`Sin ${INGREDIENTS[id].name.toLowerCase()}: compra más en el Mercado`); this.audio.play('error'); return; }
     this.state.take(id);
     this.items.push(id);
-    this.audio.play(id === 'rice' ? 'rice' : id === 'nori' ? 'nori' : 'plop');
+    this.audio.play(id === 'rice' ? 'rice' : id === 'nori' ? 'nori' : 'ing:' + id);
     this.buzz(HAPTIC.pick);
     const S = this.S, host = id === 'rice' ? this.rice : id === 'nori' ? this.nori : this.bins.find((b) => b.id === id)?.obj;
     this.squash(host);
@@ -717,8 +790,8 @@ export class Service {
   }
   doCut() {
     if (this.stage !== 'rolled' && this.stage !== 'ready-slice') return;
-    if (this.cuts === this.needCuts - 1 && this.trayFull()) return;
-    this.cuts++;
+    if (this.cuts >= this.needCuts - (this.turboT[this.S.i] > 0 ? 2 : 1) && this.trayFull()) return;
+    this.cuts = Math.min(this.needCuts, this.cuts + (this.duel && this.turboT[this.S.i] > 0 ? 2 : 1));
     this.audio.play('chop'); this.buzz(HAPTIC.chop);
     const x = -0.2 + (this.cuts / (this.needCuts + 1)) * 0.4;
     const S = this.S, kn = this.knife; kn.rotation.set(0, 0, 0);
@@ -735,14 +808,16 @@ export class Service {
     const obj = dish(id);
     const from = this.board.localToWorld(new THREE.Vector3(0, 0.07, 0));
     this.content.clear(); this.items = []; this.log = null; this.S.dishes++;
-    this.addToTray(id, obj, from, this.boardScale * 1.4, this.S.i + '.' + this.S.seq++);
+    this.addToTray(id, obj, from, this.boardScale * 1.4, this.S.i + '.' + this.S.seq++, this.S.i);
+    const m = (this.state.d.mastery ||= {}), was = m[id] || 0; m[id] = was + 1;
+    if (was + 1 === LEARN_TIMES && !this.tutorial && this.game.settings.guides !== 'always') setTimeout(() => this.toast(`${RECIPES[id].name}: ya te la sabes. La próxima vez, de memoria`), 600);
     this.audio.play('ready'); this.burst(from, 8, this.boardScale * 0.9); this.buzz(HAPTIC.place);
     this.refreshBoard();
     if (this.tutorial) this.hint('Toca el plato para servirlo');
   }
-  addToTray(id, obj, from, s0, pid) {
+  addToTray(id, obj, from, s0, pid, by = 0) {
     const i = this.tray.length, slot = this.traySlots[i];
-    const t = { id, obj, moving: true, pid }; this.tray.push(t);
+    const t = { id, obj, moving: true, pid, by }; this.tray.push(t);
     obj.position.copy(from); obj.scale.setScalar(s0); this.dishGroup.add(obj);
     this.tween(0.35, (k) => { const e = ease(k); obj.position.lerpVectors(from, slot.p, e); obj.position.y += Math.sin(k * Math.PI) * 0.12; obj.scale.setScalar(THREE.MathUtils.lerp(s0, slot.s, e)); }, () => { t.moving = false; });
     this.dirtyGuides();
@@ -762,7 +837,7 @@ export class Service {
     const host = which === 'tea' ? this.tea : this.miso;
     this.squash(host);
     const obj = dish(id); const from = host.position.clone(); from.y += 0.05;
-    this.addToTray(id, obj, from, host.scale.x * 0.8, 'p' + this.pourSeq++);
+    this.addToTray(id, obj, from, host.scale.x * 0.8, 'p' + this.pourSeq++, this.curBy || 0);
     this.stats.drinks++;
   }
   trash() {
@@ -796,8 +871,9 @@ export class Service {
     this.tween(1.2, (k) => { cam.position.y = y0 + Math.abs(Math.sin(k * Math.PI * 4)) * 0.025; cam.rotation.z = Math.sin(k * Math.PI * 4) * 0.015; }, () => { cam.position.y = y0; cam.rotation.z = 0; });
   }
   shake(obj) { const x = obj.position.x; this.tween(0.3, (k) => (obj.position.x = x + Math.sin(k * 30) * 0.01 * (1 - k)), () => (obj.position.x = x)); }
-  deliver(t, c) {
+  deliver(t, c, g) {
     const item = c.order.find((o) => !o.done && o.id === t.id); item.done = true;
+    if (this.duel) { const p = c.cust.group.position.clone(); p.y = STEP + 1.2 * this.custScale; p.project(this.camera); this.award(g || this.scoreFor(t, c), { x: (p.x + 1) / 2 * this.w, y: (1 - p.y) / 2 * this.h }); }
     this.tray.splice(this.tray.indexOf(t), 1); this.relayoutTray();
     const obj = t.obj, from = obj.position.clone(), s0 = obj.scale.x;
     const to = c.cust.group.position.clone(); to.y = STEP + 0.55 * this.custScale; to.z += 0.35;
@@ -814,8 +890,9 @@ export class Service {
     const d = this.district, st = this.state;
     const frac = c.patience / c.maxP;
     const base = c.order.reduce((s, o) => s + RECIPES[o.id].price, 0);
-    this.combo++; this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
-    const tip = Math.round(base * (0.08 + 0.42 * frac) * d.tip * st.tier().tip * upg.tip(st.level('lantern')) * (1 + Math.min(this.combo, 10) * 0.04) * (c.vip ? 1.5 : 1) * (this.buff === 'tips' ? 1.2 : 1));
+    if (!c.peeked) this.combo++;
+    this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
+    const tip = Math.round(base * (0.08 + 0.42 * frac) * d.tip * st.tier().tip * upg.tip(st.level('lantern')) * (1 + Math.min(this.combo, 10) * 0.04) * (c.vip ? 1.5 : 1) * (this.buff === 'tips' ? 1.2 : 1) * (c.peeked ? 0.5 : 1));
     const total = base + tip;
     st.earn(total); st.d.stats.earned += total; st.d.stats.served++;
     this.stats.served++; this.stats.earned += total; this.stats.tips += tip;
@@ -880,7 +957,7 @@ export class Service {
     const rep = st.d.rep;
     const maxItems = this.tutorial ? 1 : rep < 8 ? 1 : rep < 30 ? 2 : 3;
     let n = 1 + Math.floor(Math.random() * maxItems);
-    if (maxItems === 3 && Math.random() < 0.5) n = Math.min(n, 2);
+    if (maxItems === 3 && Math.random() < 0.5 && !this.district.long) n = Math.min(n, 2);
     const order = [];
     if (vip) order.push({ id: vip.fav, done: false });
     else if (this.tutorial && this.stats.served === 0 && !this.customers.length) order.push({ id: 'nigiri_salmon', done: false });
@@ -889,9 +966,10 @@ export class Service {
     const drinks = order.filter((o) => RECIPES[o.id].kind === 'station');
     if (drinks.length > 1) for (const o of drinks.slice(1)) o.id = 'nigiri_salmon';
     let maxP = 30 + order.reduce((s, o) => s + ({ roll: 15, slice: 13, form: 10, station: 5 }[RECIPES[o.id].kind]), 0);
-    maxP *= upg.patience(st.level('speaker')) * (1 + st.charm() * 0.015) * (vip ? 1.3 : 1) * (this.tutorial ? 2.5 : 1) * (this.buff === 'calm' ? 1.25 : 1);
+    maxP *= upg.patience(st.level('speaker')) * (1 + st.charm() * 0.015) * (vip ? 1.3 : 1) * (this.tutorial ? 2.5 : 1) * (this.buff === 'calm' ? 1.25 : 1) * (this.district.patience || 1);
     const side = slot === 0 ? -1 : slot === 2 ? 1 : Math.random() < 0.5 ? -1 : 1;
-    return { id: this.custSeq++, slot, sp, model: pick(SPECIES[sp].models), outfit: vip ? vip.outfit : pick(OUTFITS), hat: vip ? vip.hat : pick(HATS), scale: vip ? 1.02 : 0.95 + Math.random() * 0.1, order: order.map((o) => o.id), maxP, vip: vip?.id || null, side };
+    const gold = this.duel && !vip && this.time > 15 && Math.random() < 0.2;
+    return { gold, id: this.custSeq++, slot, sp, model: pick(SPECIES[sp].models), outfit: vip ? vip.outfit : pick(OUTFITS), hat: vip ? vip.hat : pick(HATS), scale: vip ? 1.02 : 0.95 + Math.random() * 0.1, order: order.map((o) => o.id), maxP, vip: vip?.id || null, side };
   }
   spawnFrom(def) {
     const vip = def.vip ? VIPS.find((v) => v.id === def.vip) : null;
@@ -899,13 +977,14 @@ export class Service {
     const cust = new Customer({ species: def.sp, model: def.model, outfit: def.outfit, hat: def.hat, scale: def.scale });
     this.lastSpecies = cust.species;
     const order = def.order.map((id) => ({ id, done: false })), slot = def.slot, side = def.side, maxP = def.maxP;
-    const c = { id: def.id, cust, order, slot, patience: maxP, maxP, arrived: false, leaving: false, vip };
+    const c = { id: def.id, cust, order, slot, patience: maxP, maxP, arrived: false, leaving: false, vip, gold: !!def.gold };
+    if (c.gold) cust.group.traverse((o) => { if (o.isMesh && o.material?.emissive) { o.material = o.material.clone(); o.material.emissive.set('#C8901A'); o.material.emissiveIntensity = 0.25; } });
     this.slots[slot] = c;
     cust.group.position.set(side * this.offX, STEP, this.custZ - 0.5);
     cust.group.scale.setScalar(cust.scale * this.custScale);
     cust.speed = 1.8 * this.custScale;
     this.custGroup.add(cust.group);
-    cust.walkTo(this.slotX[slot], this.custZ, () => { c.arrived = true; cust.setExpr('wow', 0.5); cust.bounce(0.6); this.audio.play('arrive'); this.makeBubble(c); this.dirtyGuides(); if (vip) this.banner(vip.name, 'Cliente habitual'); });
+    cust.walkTo(this.slotX[slot], this.custZ, () => { c.arrived = true; cust.setExpr('wow', 0.5); cust.bounce(0.6); this.audio.play('arrive'); this.audio.voice?.(def.sp, 3 + c.order.length, 'talk', 0.15); this.makeBubble(c); this.dirtyGuides(); if (vip) this.banner(vip.name, 'Cliente habitual'); });
     this.customers.push(c);
   }
   loseCustomer(c) {
@@ -919,13 +998,26 @@ export class Service {
   }
   startClosing() { if (this.closing) return; this.closing = true; this.banner('Último pedido', 'Atiende a quien queda'); }
   makeBubble(c) {
-    const el = document.createElement('div'); el.className = 'bubble' + (c.vip ? ' vip' : '');
+    const el = document.createElement('div'); el.className = 'bubble' + (c.vip ? ' vip' : '') + (c.gold ? ' gold' : '');
+    if (c.gold) { this.audio.play('gold'); if (!this.goldTold) { this.goldTold = true; this.toast('¡Cliente dorado! +15 puntos por plato a quien le sirva'); } }
     this.$('.bubbles').appendChild(el); c.el = el; this.renderBubble(c);
   }
   renderBubble(c) {
     if (!c.el) return;
-    c.el.innerHTML = `${c.vip ? `<em>${c.vip.name}</em>` : ''}<div class="items">${c.order.map((o) => `<i class="${o.done ? 'done' : ''}"><img src="${this.game.icons[o.id]}" alt="${RECIPES[o.id].name}"></i>`).join('')}</div><div class="pat"><i></i></div>`;
+    const open = c.peekShow && !c.leaving;
+    const recipe = (id) => RECIPES[id].ing.length ? `<span class="rec">${RECIPES[id].ing.map((i) => `<img src="${this.game.icons[i]}" alt="${INGREDIENTS[i].name}">`).join('')}</span>` : '';
+    c.el.classList.toggle('peek', !!open); c.el.classList.toggle('peeked', !!c.peeked);
+    c.el.innerHTML = `${c.vip ? `<em>${c.vip.name}</em>` : ''}<div class="items">${c.order.map((o) => `<i class="${o.done ? 'done' : ''}"><img src="${this.game.icons[o.id]}" alt="${RECIPES[o.id].name}">${open && !o.done ? recipe(o.id) : ''}</i>`).join('')}</div><div class="pat"><i></i></div>`;
     c.patEl = c.el.querySelector('.pat i');
+  }
+  // Peeking at an order shows its recipes for a moment; that customer then pays half the tip and doesn't add to the combo.
+  peek(c) {
+    const learningAll = c.order.every((o) => o.done || !RECIPES[o.id].ing.length || this.learning(o.id));
+    if (!learningAll && !c.peeked) { c.peeked = true; if (!this.remote) this.toast('Chuleta: este cliente dará media propina'); }
+    if (this.remote) { this.renderBubble(c); return; } // only the cook who peeked sees the recipe
+    this.audio.play('peek');
+    c.peekShow = true; this.renderBubble(c);
+    clearTimeout(c.peekT); c.peekT = setTimeout(() => { c.peekShow = false; this.renderBubble(c); }, PEEK_SECS * 1000);
   }
 
   // ---------------- tweens ----------------
@@ -965,7 +1057,7 @@ export class Service {
     const dist = this.district;
     this.time += dt;
     const p = clamp(this.time / DAY_SECONDS, 0, 1);
-    const k = dist.night ? 0.92 : 0.12 + p * 0.82;
+    const k = dist.night ? 0.92 : dist.dawn ? 0.42 - p * 0.32 : 0.12 + p * 0.82; // dawn: from pink sunrise to full morning
     this.env.setTime(k);
     const nightK = clamp((k - 0.45) / 0.45, 0, 1);
     for (const l of this.lamps) l.emissiveIntensity = 0.1 + nightK * 2.2;
@@ -981,7 +1073,8 @@ export class Service {
     // customers arrive
     // online, the host's phone decides arrivals, closing time and who gives up; it also keeps the clock in step
     const lead = !this.guest;
-    if (this.game.net.isHost && (this.syncT -= dt) <= 0) { this.syncT = 1.5; this.game.net.send('ev', { t: 'time', v: this.time, m: this.state.d.money, r: this.rivalScore }); }
+    if (this.duel) for (const i of [0, 1]) if (this.turboT[i] > 0) { this.turboT[i] = Math.max(0, this.turboT[i] - dt); if (Math.floor(this.turboT[i] * 4) !== Math.floor((this.turboT[i] + dt) * 4)) this.refreshDuel(); }
+    if (this.game.net.isHost && (this.syncT -= dt) <= 0) { this.syncT = 1.5; this.game.net.send('ev', { t: 'time', v: this.time, m: this.state.d.money, r: this.rivalScore, pts: this.pts, mt: this.meter, tt: this.turboT }); }
     if (!this.closing && lead) {
       this.spawnT -= dt;
       if (this.spawnT <= 0) {
@@ -1016,6 +1109,12 @@ export class Service {
       this.ended = true;
       this.state.d.stats.days++;
       if (this.coop) { this.stats.team = this.stations.map((S) => S.dishes); this.state.d.team.k += this.stats.team[0]; this.state.d.team.b += this.stats.team[1]; }
+      if (this.duel) {
+        const [a, b] = this.pts, w = a === b ? -1 : a > b ? 0 : 1, du = (this.state.d.duel ||= { w: [0, 0], best: [0, 0] });
+        if (w >= 0) du.w[w]++;
+        du.best = [Math.max(du.best[0], a), Math.max(du.best[1], b)];
+        this.stats.duel = { pts: [a, b], winner: w, wins: [...du.w], names: ['Kiri', this.state.d.p2.name] };
+      }
       if (this.festival) {
         const won = this.stats.earned > this.rivalScore;
         this.stats.festival = { won, you: this.stats.earned, them: Math.floor(this.rivalScore) };

@@ -1,5 +1,7 @@
 // HTML interface: the home's top bar, ⋯ menu and panels, chats with neighbours, the drive HUD, the end-of-day summary, pause and toasts.
-import { thumb } from '../game/thumbs.js';
+import { thumb, objThumb } from '../game/thumbs.js';
+import { FURNITURE, FURN_CATS, HOUSE_WALLS, HOUSE_FLOORS, furnById } from '../game/furniture.js';
+import { model, hasModel } from '../game/assets.js';
 import { LOOKS } from '../game/looks.js';
 import { HAPTIC } from '../engine/haptics.js';
 import './style.css';
@@ -24,6 +26,10 @@ const ICON = {
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/>',
   duo: '<circle cx="8.5" cy="8" r="3.2" fill="currentColor"/><circle cx="16" cy="9" r="2.7" fill="currentColor"/><path d="M2.5 19.5c.4-3.6 2.9-5.8 6-5.8s5.6 2.2 6 5.8zM14.6 14.2c.5-.2 1-.2 1.4-.2 2.7 0 4.8 1.9 5.2 5.5h-4.4c-.2-2.2-1-4-2.2-5.3z" fill="currentColor"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-1.3-1-1.7-1-2.8 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="7.5" cy="11" r="1.5" fill="currentColor"/><circle cx="10" cy="7" r="1.5" fill="currentColor"/><circle cx="15" cy="7.5" r="1.5" fill="currentColor"/>',
+  house: '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>',
+  brush: '<path d="M14.5 3.5 20.5 9.5 11 19l-6-6z" fill="currentColor"/><path d="M5 13l6 6-2.5 2.5H3v-5.5z" fill="currentColor" opacity=".55"/>',
+  rotate: '<path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M20 3v5h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  box: '<path d="M3 8l9-4 9 4v9l-9 4-9-4z" fill="currentColor" opacity=".55"/><path d="M3 8l9 4 9-4M12 12v9" fill="none" stroke="currentColor" stroke-width="2"/>',
   horn: '<path d="M4 10v4h3l6 4V6L7 10z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 const svg = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
@@ -40,9 +46,9 @@ const THEME_ART = {
 // Where each district sits on the coast map (percent of the map box).
 // animals the partner can be (all Kenney Cube Pets)
 const PARTNERS = [['panda', 'Panda'], ['cat', 'Gato'], ['dog', 'Perro'], ['penguin', 'Pingüino'], ['koala', 'Koala'], ['tiger', 'Tigre'], ['chick', 'Pollito'], ['monkey', 'Mono'], ['bunny', 'Conejo']];
-const MAP_PINS = { parque: [24, 62], puerto: [70, 50], campus: [30, 26], playa: [80, 80], festival: [52, 40], neon: [62, 14] };
+const MAP_PINS = { parque: [22, 64], puerto: [68, 52], campus: [30, 30], playa: [82, 82], festival: [50, 44], neon: [60, 16], onsen: [10, 20], lonja: [88, 34], templo: [38, 8] };
 const MENU = [['route', 'Ruta', 'route'], ['truck', 'Camión', 'truck'], ['market', 'Mercado', 'market'], ['book', 'Recetas', 'book'], ['diary', 'Diario', 'diary'], ['settings', 'Ajustes', 'gear']];
-const TITLES = { route: 'Ruta del día', truck: 'Tu camión', market: 'Mercado', book: 'Recetario', diary: 'Diario' };
+const TITLES = { route: 'Ruta del día', truck: 'Tu camión', market: 'Mercado', book: 'Recetario', diary: 'Diario', house: 'Decorar' };
 
 export class UI {
   constructor(root, game) {
@@ -61,11 +67,12 @@ export class UI {
         <nav class="menu hidden" role="menu">${MENU.map(([k, n, ic]) => `<button role="menuitem" data-open="${k}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>
         <div class="walktip">Toca para ir o desliza para moverte</div>
         <section class="panel hidden" aria-modal="true" role="dialog"><header class="phead"><h1></h1><button class="pclose" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></header><div class="sheet-body"></div></section>
+        <button class="decor hidden" aria-label="Decorar tu casa">${svg('brush')}<span>Decorar</span></button>
         <div class="talk hidden"></div>
         <div class="choice hidden"></div>
       </div>
       <div class="drivehud hidden">
-        <div class="route"><div class="track"><i></i><b class="van">${svg('truck')}</b></div><span class="dest"></span></div>
+        <div class="route"><div class="track"><i></i><b class="van2 hidden">${svg('truck')}</b><b class="van">${svg('truck')}</b></div><span class="dest"></span></div>
         <div class="pill money">${coin}<b>0</b></div>
         <div class="dtoast"></div>
         <div class="dctrl"><button class="horn" aria-label="Tocar el claxon">${svg('horn')}</button><button class="skip">Saltar viaje</button></div>
@@ -83,6 +90,7 @@ export class UI {
     this.refreshDuo();
     this.$('.menu').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (!b) return; this.click(); this.toggleMenu(false); if (b.dataset.open === 'settings') this.settings(); else this.open(b.dataset.open); });
     this.$('.pclose').addEventListener('click', () => { this.click(); this.closePanel(); });
+    this.$('.decor').addEventListener('click', () => { this.game.audio.unlock(); this.game.audio.play('open'); this.houseTab ||= 'furn'; this.open('house'); });
     this.$('.horn').addEventListener('click', () => this.game.drive.honk());
     this.$('.skip').addEventListener('click', () => { this.click(); this.game.skipDrive(); });
     this.$('.panel .sheet-body').addEventListener('click', (e) => this.onSheetClick(e));
@@ -119,7 +127,9 @@ export class UI {
     this.netOpen = true;
     const share = `<p class="note">La partida es de los dos: al conectaros se queda la que haya llegado más lejos y todo lo que hagáis se guarda en los dos móviles. Si juegas solo, sigues avanzando la misma partida.</p>`;
     let body;
-    if (n.on) body = `<div class="netok"><i></i><b>Jugando con ${me ? 'Kiri' : escapeHtml(p2)}</b></div>
+    const du = st.d.duel;
+    const season = du ? `<p class="season">Duelos ganados: Kiri ${du.w[0]} · ${escapeHtml(p2)} ${du.w[1]}</p>` : '';
+    if (n.on) body = `<div class="netok"><i></i><b>Jugando con ${me ? 'Kiri' : escapeHtml(p2)}</b></div>${season}
       <p class="lead">${me ? `Tú eres ${escapeHtml(p2)}. Kiri decide cuándo salir a vender; cada uno cocina en su tabla.` : `Tú eres Kiri. Cuando salgas a vender, ${escapeHtml(p2)} viene contigo y cocina en la otra tabla.`}</p>
       <button class="cta ghost" data-n="leave">Desconectar</button>`;
     else if (n.status === 'waiting') body = `<p class="lead">Dile a la otra persona que toque <b>Unirme</b> en su móvil y escriba este código:</p>
@@ -193,13 +203,18 @@ export class UI {
     this.$('.talk').classList.add('hidden'); this.$('.choice').classList.add('hidden');
     this.tab = tab; if (sub) this.subTab = sub;
     if (tab === 'truck' && this.subTab === 'kiri' && this.game.net.on && !this.home?.focusMode?.startsWith('kiri')) this.home.dressWho = this.home.meIdx;
-    const p = this.$('.panel'); p.classList.remove('hidden'); p.dataset.tab = tab;
+    const p = this.$('.panel'); if (p.classList.contains('hidden')) this.game.audio.play('open'); p.classList.remove('hidden'); p.dataset.tab = tab;
+    if (tab === 'house') this.home.inHouse?.startEdit(); else this.home?.inHouse?.stopEdit();
+    this.refreshHouseBtn();
     this.$('.phead h1').textContent = TITLES[tab];
     this.renderSheet(); this.applyFocus();
   }
   closePanel(silent) {
     this.dropPreview();
+    if (!silent && this.tab) this.game.audio.play('close');
+    if (this.tab === 'house') this.home?.inHouse?.stopEdit();
     this.tab = null; this.$('.panel').classList.add('hidden');
+    this.refreshHouseBtn();
     this.home?.focus('free', 0);
   }
   // the 3D view behind the panel shows what you're editing
@@ -208,6 +223,7 @@ export class UI {
     // how much of the screen the panel hides: its height in portrait, its width in landscape
     const p = this.$('.panel'), land = this.game.w > this.game.h;
     const cover = Math.min(0.92, land ? p.offsetWidth / this.game.w : p.offsetHeight / this.game.h);
+    if (this.tab === 'house') { this.home.focus('house', cover); return; }
     if (this.tab !== 'truck') { this.home.focus('free', cover); return; }
     const s = this.subTab;
     this.home.focus(s === 'room' ? 'room' : s === 'kiri' ? 'kiri' : s === 'upg' ? (this.home.where === 'in' ? 'room' : 'truck') : 'truck', cover);
@@ -223,7 +239,79 @@ export class UI {
     if (id === 'truck') return this.truckChoice();
     if (id === 'kiri') return this.open('truck', 'kiri');
     if (['market', 'route', 'diary', 'book'].includes(id)) this.open(id);
+    if (id.startsWith('house')) this.houseChoice(+id.slice(5));
   }
+  // at a house's door: go in (and, if it's yours, decorate)
+  houseChoice(i) {
+    const c = this.$('.choice'), home = this.home, mine = !this.game.net.on || this.game.net.me === i;
+    c.innerHTML = `<b>Casa de ${escapeHtml(home.houseName(i))}</b>
+      <div class="cbtns"><button data-c="in">${svg('house')}<span>${mine ? 'Entrar' : 'Visitar'}</span></button>${mine ? `<button data-c="deco" class="go">${svg('brush')}<span>Decorar</span></button>` : ''}</div>`;
+    c.classList.remove('hidden');
+    c.onclick = (e) => {
+      const b = e.target.closest('[data-c]'); if (!b) return;
+      this.click(); c.classList.add('hidden');
+      home.enterHouse(i);
+      if (b.dataset.c === 'deco') setTimeout(() => { this.houseTab ||= 'furn'; this.open('house'); }, 520);
+    };
+    clearTimeout(this.choiceT); this.choiceT = setTimeout(() => c.classList.add('hidden'), 6000);
+  }
+  // the Decorar button shows inside your own house
+  refreshHouseBtn() {
+    const hs = this.home?.inHouse, b = this.$('.decor'); if (!b) return;
+    b.classList.toggle('hidden', !hs || !hs.canEdit || !!this.tab);
+    if (hs && !hs.canEdit && !this.visitTold) { this.visitTold = true; this.toast(`Estás de visita en casa de ${escapeHtml(hs.ownerName)}`); }
+  }
+  // decorating: the piece you picked, and what you can add
+  furnPic(id) {
+    const def = furnById(id);
+    if (!hasModel('furn/' + id)) return '';
+    return objThumb('furn:' + id, () => model('furn/' + id, null, def?.s || 1));
+  }
+  houseHtml() {
+    const hs = this.home.inHouse; if (!hs) return '<p class="note">Entra en tu casa para decorarla.</p>';
+    const h = hs.data, st = this.state, sel = hs.sel != null ? h.items[hs.sel] : null, tab = this.houseTab || 'furn';
+    const pic = (id) => { const u = this.furnPic(id); return `<img class="fpic ${u ? 'in' : ''}" data-thumb="furn:${id}" src="${u || 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}" alt="">`; };
+    const bar = sel ? `<div class="hsel">${pic(sel.f)}<b>${furnById(sel.f)?.name}</b><div class="hbtns"><button data-hact="rotate" aria-label="Girar">${svg('rotate')}<span>Girar</span></button><button data-hact="store" aria-label="Guardar">${svg('box')}<span>Guardar</span></button><button data-hact="done" class="ok">${svg('check')}<span>Listo</span></button></div></div>`
+      : `<div class="hsel empty"><span>Toca un mueble para elegirlo y arrástralo para moverlo. Toca el suelo para llevarlo allí.</span></div>`;
+    const tabs = [['furn', 'Muebles'], ['box', `Guardado${h.box.length ? ` (${h.box.length})` : ''}`], ['wall', 'Paredes'], ['floor', 'Suelos']];
+    let body = '';
+    if (tab === 'furn') {
+      const cat = this.furnCat || 'rest';
+      body = `<div class="chips">${FURN_CATS.map((c) => `<button data-hcat="${c.id}" class="${c.id === cat ? 'on' : ''}">${c.name}</button>`).join('')}</div>
+        <div class="fgrid">${FURNITURE.filter((f) => f.cat === cat).map((f) => `<button class="fcard" data-hbuy="${f.id}" ${st.money < f.price ? 'disabled' : ''}>${pic(f.id)}<b>${f.name}</b><span class="price">${coin}${f.price}</span></button>`).join('')}</div>`;
+    } else if (tab === 'box') {
+      body = h.box.length ? `<div class="fgrid">${h.box.map((id, k) => `<button class="fcard" data-hput="${k}">${pic(id)}<b>${furnById(id)?.name}</b><span class="tag">Poner</span></button>`).join('')}</div>` : '<p class="note">Aquí van los muebles que guardes.</p>';
+    } else {
+      const list = tab === 'wall' ? HOUSE_WALLS : HOUSE_FLOORS, owned = tab === 'wall' ? h.walls : h.floors, cur = tab === 'wall' ? h.wall : h.floor;
+      body = `<div class="swgrid">${list.map((x) => { const own = owned.includes(x.id) || !x.price; return `<button class="swcard ${x.id === cur ? 'on' : ''}" data-h${tab}="${x.id}" ${!own && st.money < x.price ? 'disabled' : ''}><i class="sw sw-${x.pattern || 'plain'}" style="--c:${x.color};--k:${x.ink || 'rgba(0,0,0,.15)'}"></i><b>${x.name}</b>${x.id === cur ? `<span class="tag">${svg('check')}</span>` : own ? '<span class="tag">Poner</span>' : `<span class="price">${coin}${x.price}</span>`}</button>`; }).join('')}</div>`;
+    }
+    return `${bar}<div class="seg small htabs">${tabs.map(([k, n]) => `<button data-htab="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
+  }
+  onHouseClick(t) {
+    const hs = this.home.inHouse, st = this.state, g = this.game; if (!hs) return;
+    const h = hs.data;
+    if (t.dataset.htab) { this.houseTab = t.dataset.htab; g.audio.play('tab'); this.rerender(); return; }
+    if (t.dataset.hcat) { this.furnCat = t.dataset.hcat; g.audio.play('tab'); this.rerender(); return; }
+    if (t.dataset.hact) { const a = t.dataset.hact; if (a === 'rotate') hs.rotateSel(); else if (a === 'store') hs.storeSel(); else { hs.select(null); this.click(); } this.rerender(); return; }
+    if (t.dataset.hbuy) {
+      const f = furnById(t.dataset.hbuy); if (!f || st.money < f.price) return;
+      if (!hs.place(f.id)) { g.audio.play('error'); this.toast('No queda sitio: guarda algo antes'); return; }
+      st.d.money -= f.price; st.save(); this.refreshTop(); g.audio.play('buy'); this.toast(`${f.name} a tu casa`); this.rerender(); return;
+    }
+    if (t.dataset.hput) {
+      const k = +t.dataset.hput, id = h.box[k];
+      h.box.splice(k, 1);
+      if (!hs.place(id)) { h.box.splice(k, 0, id); g.audio.play('error'); this.toast('No queda sitio'); return; }
+      this.rerender(); return;
+    }
+    for (const kind of ['wall', 'floor']) {
+      const id = t.dataset['h' + kind]; if (!id) continue;
+      const list = kind === 'wall' ? HOUSE_WALLS : HOUSE_FLOORS, x = list.find((y) => y.id === id), owned = kind === 'wall' ? h.walls : h.floors;
+      if (!owned.includes(id)) { if (st.money < x.price) return; st.d.money -= x.price; owned.push(id); this.refreshTop(); g.audio.play('buy'); }
+      h[kind] = id; h.t = Date.now(); hs.refresh(); g.audio.play('wall'); st.save(); this.rerender(); return;
+    }
+  }
+  houseSel() { if (this.tab === 'house') this.rerender(); }
   truckChoice() {
     const c = this.$('.choice');
     const inside = this.home.where === 'in';
@@ -255,6 +343,7 @@ export class UI {
     let wi = 0; const said = text.replace(/(<b>.*?<\/b>|[^\s<]+)/g, (m) => `<span class="w" style="animation-delay:${(wi++ * 32)}ms">${m}</span>`);
     t.innerHTML = `<div class="who"><b>${who.name}</b><span>${who.job || 'Cliente habitual'}</span></div><p>${said}</p><div class="tbtns">${btns}</div>`;
     t.classList.remove('hidden');
+    this.game.audio.voice?.(who.species || 'cat', Math.min(8, 2 + Math.round(wi / 4)), 'talk');
     st.save();
     t.onclick = (e) => {
       const b = e.target.closest('[data-t]'); if (!b) return;
@@ -268,12 +357,12 @@ export class UI {
   renderSheet() {
     if (!this.tab) return;
     const body = this.$('.panel .sheet-body');
-    const html = { route: () => this.routeHtml(), truck: () => this.truckHtml(), market: () => this.marketHtml(), book: () => this.bookHtml(), diary: () => this.diaryHtml() }[this.tab]();
+    const html = { route: () => this.routeHtml(), truck: () => this.truckHtml(), market: () => this.marketHtml(), book: () => this.bookHtml(), diary: () => this.diaryHtml(), house: () => this.houseHtml() }[this.tab]();
     body.innerHTML = html;
     body.scrollTop = 0;
     // cards drop in one after another the first time a tab is shown
     body.classList.remove('fresh'); void body.offsetWidth; body.classList.add('fresh');
-    body.querySelectorAll('.grid, .rows, .rgrid').forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 14))));
+    body.querySelectorAll('.grid, .rows, .rgrid, .fgrid').forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 14))));
     clearTimeout(this.freshT); this.freshT = setTimeout(() => body.classList.remove('fresh'), 900);
   }
   rerender() { const b = this.$('.panel .sheet-body'), s = b.scrollTop, seg = b.querySelector('.seg')?.scrollLeft; this.renderSheet(); b.classList.remove('fresh'); b.scrollTop = s; const ns = b.querySelector('.seg'); if (ns && seg) ns.scrollLeft = seg; }
@@ -396,12 +485,20 @@ export class UI {
         <b>${R.name}</b>
         <div class="ings">${R.ing.map((i) => `<img src="${this.game.icons[i]}" alt="${INGREDIENTS[i].name}" title="${INGREDIENTS[i].name}">`).join('') || '<span class="how">Desde la estación</span>'}</div>
         <span class="how">${how}</span><span class="price">${coin}${R.price}</span>
+        ${known && R.ing.length ? `<span class="mastery ${(st.d.mastery?.[id] || 0) >= 2 ? 'mem' : ''}">${(st.d.mastery?.[id] || 0) >= 2 ? 'De memoria' : `Aprendiendo ${st.d.mastery?.[id] || 0}/2`}</span>` : ''}
         ${known ? `<span class="tag">${svg('check')} En el menú</span>` : canRep ? `<button class="buy" data-learn="${id}" ${st.money < R.learn ? 'disabled' : ''}>Aprender ${coin}${R.learn}</button>` : `<span class="tag lock">${svg('lock')} Reputación ${R.rep}</span>`}
       </div>`;
     }).join('');
-    return `<h2>Recetario</h2><div class="rgrid">${cards}</div>`;
+    return `<h2>Recetario</h2><p class="note">Las dos primeras veces que preparas una receta te guía; después, a cocinar de memoria. Repásalas aquí.</p><div class="rgrid">${cards}</div>`;
   }
 
+  // a new recipe: show it big so you can learn it — the first two times it's guided, then it's from memory
+  recipeCard(id) {
+    const R = RECIPES[id], how = { form: 'Pon los ingredientes y toca la tabla para formarlo', roll: 'Pon los ingredientes, desliza hacia arriba para enrollar y corta', slice: 'Pon el pescado y corta', station: 'Se sirve desde su estación' }[R.kind];
+    this.modal(`<h1>${R.name}</h1><img class="rdish" src="${this.game.icons[id]}" alt="">
+      ${R.ing.length ? `<div class="ringseq">${R.ing.map((i, k) => `${k ? '<em>+</em>' : ''}<span><img src="${this.game.icons[i]}" alt=""><b>${INGREDIENTS[i].name}</b></span>`).join('')}</div>` : ''}
+      <p class="lead">${how}.</p><p class="note">Las dos primeras veces te guiaré. Después, ¡de memoria!</p><button class="cta" data-a="ok">Me la sé</button>`, () => { this.click(); this.close(); });
+  }
   diaryHtml() {
     const st = this.state, s = st.d.stats;
     const vips = VIPS.map((v) => {
@@ -422,6 +519,7 @@ export class UI {
   onSheetClick(e) {
     const t = e.target.closest('button'); if (!t || t.disabled) return;
     const st = this.state, g = this.game, home = this.home;
+    if (this.tab === 'house') { this.onHouseClick(t); return; }
     if (t.dataset.district) { if (t.classList.contains('locked')) { g.audio.play('error'); const x = districtById(t.dataset.district); this.toast(x.festival && st.d.rep >= x.rep ? `Solo en días de festival (día ${nextFest(st.d.day)})` : `Necesitas ${x.rep} de reputación`); return; } this.click(); this.selDistrict = t.dataset.district; this.rerender(); return; }
     if (t.dataset.wear) {
       const [cat, id] = t.dataset.wear.split(':');
@@ -454,7 +552,7 @@ export class UI {
     if (t.dataset.upg) { if (st.upgrade(t.dataset.upg)) { g.audio.play('buy'); this.toast(`${UPGRADES[t.dataset.upg].name} mejorado`); home.interior.refresh(); } this.rerender(); return; }
     if (t.dataset.buy) { const n = st.buy(t.dataset.buy, +t.dataset.q); if (n) g.audio.play('cash'); else g.audio.play('error'); this.rerender(); return; }
     if (t.classList.contains('restock')) { const n = st.restockAll(); if (n) { g.audio.play('cash'); this.toast(`Compradas ${n} piezas`); } this.rerender(); return; }
-    if (t.dataset.learn) { if (st.learn(t.dataset.learn)) { g.audio.play('goal'); this.toast(`Nueva receta: ${RECIPES[t.dataset.learn].name}`); home.interior.refresh(); home.celebrate(); } this.rerender(); return; }
+    if (t.dataset.learn) { if (st.learn(t.dataset.learn)) { g.audio.play('learn'); home.interior.refresh(); home.celebrate(); this.recipeCard(t.dataset.learn); } this.rerender(); return; }
     if (t.classList.contains('settingsbtn')) { this.click(); this.settings(); }
   }
 
@@ -490,6 +588,9 @@ export class UI {
         <div><span>Ventas y propinas</span><b>${coin}${s.earned}</b></div>
         ${s.drive ? `<div><span>Monedas en la carretera</span><b>${coin}${s.drive.coins}</b></div>` : ''}
         <div><span>Mejor combo</span><b>x${s.bestCombo}</b></div>
+        ${s.duel ? `<div class="duelres ${s.duel.winner < 0 ? 'tie' : 'w' + s.duel.winner}"><div class="crown">${s.duel.winner < 0 ? '¡Empate!' : `¡Gana ${escapeHtml(s.duel.names[s.duel.winner])}!`}</div>
+          <div class="sc"><span class="c0">Kiri <b>${s.duel.pts[0]}</b></span><span class="c1"><b>${s.duel.pts[1]}</b> ${escapeHtml(s.duel.names[1])}</span></div>
+          <div class="season">Temporada: Kiri ${s.duel.wins[0]} · ${escapeHtml(s.duel.names[1])} ${s.duel.wins[1]}</div></div>` : ''}
         ${s.team ? `<div class="team"><span>Platos de cada uno</span><b><em class="c0">Kiri ${s.team[0]}</em><em class="c1">${escapeHtml(this.state.d.p2.name)} ${s.team[1]}</em></b></div>` : ''}
         <div><span>Reputación</span><b class="${s.rep >= 0 ? 'up' : 'down'}">${s.rep >= 0 ? '+' : ''}${s.rep}</b></div>
       </div>
@@ -498,6 +599,13 @@ export class UI {
       <button class="cta" data-a="home">Volver a la base</button>`, (b) => { if (b.dataset.a === 'home') { this.click(); this.close(); this.game.backToGarage(); } });
   }
 
+  // the recipes you know, at a glance, during the day (solo, the day waits; together, it keeps running)
+  miniBook() {
+    const st = this.state, m = st.d.mastery || {};
+    const rows = st.d.recipes.filter((id) => RECIPES[id].ing.length).map((id) => { const R = RECIPES[id];
+      return `<div class="mrow"><img class="dish" src="${this.game.icons[id]}" alt=""><b>${R.name}</b><span class="ings">${R.ing.map((i) => `<img src="${this.game.icons[i]}" alt="${INGREDIENTS[i].name}">`).join('')}</span><em>${{ form: 'Formar', roll: 'Enrollar', slice: 'Cortar' }[R.kind]}</em></div>`; }).join('');
+    this.modal(`<h1>Recetario</h1><div class="minibook">${rows}</div><button class="cta" data-a="back">Volver</button>`, (b) => { if (b.dataset.a === 'back') { this.click(); this.pauseMenu(); } });
+  }
   pauseMenu() {
     if (this.game.mode !== 'service') return;
     this.game.service.paused = !this.game.net.on; // playing together, the day doesn't stop
@@ -510,12 +618,16 @@ export class UI {
       <label class="set"><span>Efectos</span><input type="range" min="0" max="1" step="0.05" value="${s.sound}" data-k="sound"></label>
       <label class="set"><span>Música</span><input type="range" min="0" max="1" step="0.05" value="${s.music}" data-k="music"></label>
       <div class="set"><span>Vibración</span><button class="toggle ${s.vibrate ? 'on' : ''}" data-a="vib">${s.vibrate ? 'Sí' : 'No'}</button></div>
+      <div class="set"><span>Guía de ingredientes</span><button class="toggle wide ${s.guides === 'always' ? 'on' : ''}" data-a="guides">${s.guides === 'always' ? 'Siempre' : 'Solo al aprender'}</button></div>
       <div class="set"><span>Estilo</span><button class="toggle wide" data-a="look">${LOOKS.find((l) => l.id === this.game.looks.id)?.name}</button></div>
       <div class="set"><span>Calidad</span><div class="seg small">${q.map((x) => `<button data-q="${x}" class="${s.quality === x ? 'on' : ''}">${qn[x]}</button>`).join('')}</div></div>
+      ${inGame ? '<button class="cta ghost" data-a="book">Ver recetario</button>' : ''}
       <button class="cta" data-a="close">${inGame ? 'Seguir cocinando' : 'Hecho'}</button>
       ${inGame ? (this.game.net.isGuest ? '' : '<button class="cta ghost" data-a="quit">Cerrar el puesto ya</button>') : '<button class="cta ghost danger" data-a="reset">Borrar partida</button>'}`, (b, m) => {
       const a = b.dataset.a;
       if (a === 'look') { this.click(); if (inGame) this.game.service.paused = false; this.lookPicker(); return; }
+      if (a === 'guides') { const v = s.guides === 'always' ? 'learn' : 'always'; this.game.setSettings({ guides: v }); b.classList.toggle('on', v === 'always'); b.textContent = v === 'always' ? 'Siempre' : 'Solo al aprender'; this.click(); if (inGame) this.game.service.dirtyGuides(); return; }
+      if (a === 'book') { this.click(); this.miniBook(); return; }
       if (b.dataset.q) { this.game.setSettings({ quality: b.dataset.q }); m.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b)); return; }
       if (a === 'vib') { this.game.setSettings({ vibrate: !s.vibrate }); b.classList.toggle('on', s.vibrate); b.textContent = s.vibrate ? 'Sí' : 'No'; return; }
       if (a === 'close') { this.click(); this.close(); if (inGame) this.game.service.paused = false; return; }
@@ -536,9 +648,10 @@ export class UI {
     setTimeout(() => t.classList.add('out'), 1900); setTimeout(() => t.remove(), 2300);
   }
   driveToast(text) { const d = this.$('.dtoast'); d.textContent = text; d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }
-  driveHud(p, coins) {
+  driveHud(p, coins, other = null) {
     this.$('.track i').style.width = (p * 100) + '%';
     this.$('.track .van').style.left = (p * 100) + '%';
+    const v2 = this.$('.track .van2'); v2.classList.toggle('hidden', other == null); if (other != null) v2.style.left = (other * 100) + '%';
     this.$('.drivehud .money b').textContent = coins;
   }
   fade(mid) {

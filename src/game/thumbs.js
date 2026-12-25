@@ -41,15 +41,29 @@ function shoot({ hat, apron, costume, model = 'fox' }) {
   return R.domElement.toDataURL('image/png');
 }
 
+// a piece of furniture (or any object), seen from the front and a little above
+function shootObj(make) {
+  if (!R) setup();
+  for (const k in chefs) chefs[k].group.removeFromParent();
+  const o = make(); scene.add(o); o.rotation.y = 0.5; o.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const r = Math.max(sz.x, sz.y, sz.z) * 0.62;
+  const dist = r / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  cam.position.set(c.x, c.y + dist * 0.55, c.z + dist * 0.85); cam.lookAt(c);
+  R.render(scene, cam);
+  scene.remove(o);
+  return R.domElement.toDataURL('image/png');
+}
 function pump() {
   if (busy) return;
   const job = queue.shift(); if (!job) return;
   busy = true;
   requestAnimationFrame(() => {
     try {
-      const url = shoot(job.look);
+      const url = job.make ? shootObj(job.make) : shoot(job.look);
       cache.set(job.key, url);
       document.querySelectorAll(`img[data-thumb="${job.key}"]`).forEach((im) => { im.src = url; im.classList.add('in'); });
+      job.done?.(url);
     } catch (e) { console.warn('thumb', e); cache.set(job.key, ''); }
     busy = false; pump();
   });
@@ -59,5 +73,12 @@ function pump() {
 export function thumb(key, look) {
   if (cache.has(key)) return cache.get(key);
   if (!queue.some((j) => j.key === key)) { queue.push({ key, look }); pump(); }
+  return '';
+}
+
+// the picture of an object made by `make()` (furniture cards)
+export function objThumb(key, make) {
+  if (cache.has(key)) return cache.get(key);
+  if (!queue.some((j) => j.key === key)) { queue.push({ key, make }); pump(); }
   return '';
 }
