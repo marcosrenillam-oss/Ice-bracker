@@ -43,7 +43,10 @@ export class Game {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     const pmrem = new THREE.PMREMGenerator(r);
     this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.composer = new EffectComposer(r);
+    // the composer draws with anti-aliasing and keeps the scene's depth, which the styles trace outlines from
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: (window.devicePixelRatio || 1) > 2.5 ? 2 : 4 });
+    rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.FloatType;
+    this.composer = new EffectComposer(r, rt);
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.45, 1.02);

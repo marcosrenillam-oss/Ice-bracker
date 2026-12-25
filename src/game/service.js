@@ -312,8 +312,9 @@ export class Service {
     if (land) {
       dWant = Math.max(dS + 0.9, 2.5);
       halfC = dWant * tanH;
-      this.custScale = 1;
-      const sp = Math.min(0.64 * halfC, 1.25);
+      // a little larger than life so their faces read well above the counter
+      this.custScale = 1.28;
+      const sp = Math.min(0.66 * halfC, 1.45);
       this.slotX = [-sp, 0, sp];
     } else {
       dWant = Math.max(dS + 0.9, 1.2 / tanH, 4.2); // tablets: keep the customers from looming
