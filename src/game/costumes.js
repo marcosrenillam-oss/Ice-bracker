@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mat } from './food.js';
+import { bodyBand } from './soften.js';
 
 const geos = new Map();
 const G = (k, f) => { if (!geos.has(k)) geos.set(k, f()); return geos.get(k); };
@@ -32,7 +33,13 @@ function cape(W, anim, color, trim) {
   return p;
 }
 // a band right around the cube at height y
-const band = (W, y, h, color, grow = 1.06, o) => put(W, rbox(C.w * grow, h, C.d * grow, Math.min(0.04, h / 2.2)), color, C.cx, y, C.cz, o);
+// (built in body space so it hugs the rounded body, then placed back inside the fitted group)
+const band = (W, y, h, color, grow = 1.06, o) => {
+  const y0 = Math.max(0.02, (y - h / 2) * FIT.sy), y1 = Math.min(1.25, (y + h / 2) * FIT.sy);
+  const m = put(W, bodyBand(+y0.toFixed(3), +y1.toFixed(3), +Math.max(0.025, (grow - 1) * 0.65).toFixed(3)), color, C.cx, 0, C.cz, o);
+  m.scale.set(1 / FIT.sx, 1 / FIT.sy, 1 / FIT.sx); m.userData.conformed = true;
+  return m;
+};
 
 const BUILD = {
   pirata(W) {

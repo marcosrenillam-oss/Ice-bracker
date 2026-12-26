@@ -530,9 +530,12 @@ export class Service {
   // ---------------- input ----------------
   // what is under a point: a shared thing (plates, tea, miso, a customer) or a thing on one player's station
   hit(x, y) {
-    const inside = (r) => r && Math.abs(x - r.x) < r.w / 2 && Math.abs(y - r.y) < r.h / 2;
-    for (const [k, r] of Object.entries(this.rects || {})) if (inside(r)) return { k };
-    for (const S of this.act || []) for (const [k, r] of Object.entries(S.rects)) if (inside(r)) return { k, S };
+    // where hit areas overlap (small boxes in co-op, the board's edge), the one whose centre is closest wins
+    const depth = (r) => (r && r.w > 0 && r.h > 0 ? Math.max(Math.abs(x - r.x) / (r.w / 2), Math.abs(y - r.y) / (r.h / 2)) : 9);
+    let best = null, bd = 1;
+    for (const [k, r] of Object.entries(this.rects || {})) { const d = depth(r); if (d < bd) { bd = d; best = { k }; } }
+    for (const S of this.act || []) for (const [k, r] of Object.entries(S.rects)) { const d = depth(r); if (d < bd) { bd = d; best = { k, S }; } }
+    if (best) return best;
     // an order bubble: peek at the recipes
     for (const c of this.customers) {
       if (c.leaving || !c.arrived || !c.el) continue;
@@ -559,10 +562,25 @@ export class Service {
     if (h.startsWith('bin')) return this.perform({ t: 'add', s: S.i, id: S.bins[+h.slice(3)].id, r: h });
     if (h === 'rice' || h === 'nori') return this.perform({ t: 'add', s: S.i, id: h, r: h });
     if (h === 'tea' || h === 'miso') return this.perform({ t: 'pour', id: h, by });
-    if (h.startsWith('peek:')) { const c = this.customers[+h.slice(5)]; if (c) this.perform({ t: 'peek', c: c.id, by }); return; }
+    if (h.startsWith('peek:')) {
+      const c = this.customers[+h.slice(5)]; if (!c) return;
+      // holding something they ordered? a tap on their bubble serves it
+      if (this.tray.some((x) => !x.moving && c.order.some((o) => !o.done && o.id === x.id))) return this.perform({ t: 'cust', c: c.id, by });
+      // a cheat sheet that costs tip needs a second tap, so a stray touch never costs money
+      const free = c.peeked || c.order.every((o) => o.done || !RECIPES[o.id].ing.length || this.learning(o.id)), now = performance.now();
+      if (!free && !(c.peekArm && now - c.peekArm < 2500)) { c.peekArm = now; this.audio.play('tap'); this.wiggleEl?.(c.el); this.toast('¿Ver la chuleta? Toca otra vez (este cliente dará media propina)'); return; }
+      c.peekArm = 0; this.perform({ t: 'peek', c: c.id, by }); return;
+    }
     if (h === 'board') return this.perform({ t: 'board', s: S.i });
     if (h.startsWith('tray')) { const t = this.tray[+h.slice(4)]; if (t) this.perform({ t: 'tray', p: t.pid, by }); return; }
     if (h.startsWith('cust:')) { const c = this.customers[+h.slice(5)]; if (c) this.perform({ t: 'cust', c: c.id, by }); }
+  }
+  // is a board waiting for a swipe (roll or cut) that could start here? then a touch waits until it lifts
+  expectsSwipe(x, y) {
+    return (this.act || []).some((o) => {
+      const r = o.rects?.board; if (!r || !this.mine(o) || !['ready-roll', 'rolled', 'ready-slice'].includes(o.stage)) return false;
+      return y > r.y - r.h * 2 && y < r.y + r.h * 1.6 && (!this.coop || Math.abs(x - r.x) < r.w * 0.9);
+    });
   }
   swipe(dx, dy, x0, y0) {
     if (!this.active || this.paused) return;
@@ -729,10 +747,14 @@ export class Service {
       else { const m = piece('rice'); m.scale.setScalar(1.3); this.content.add(m); }
     }
     const baseY = has('rice') ? 0.035 : has('nori') ? 0.012 : 0;
+    // fillings in tidy rows on the rice (up to three per row), a touch smaller when there are many
+    const n = fill.length, cols = n <= 3 ? n : Math.ceil(n / 2), rows = Math.ceil(n / Math.max(1, cols));
+    const k = n <= 2 ? 1 : n <= 3 ? 0.9 : n <= 4 ? 0.8 : 0.7, gx = Math.min(0.15, 0.46 / Math.max(1, cols)), gz = 0.14;
     fill.forEach((id, i) => {
-      const p = piece(id); const n = fill.length;
-      p.position.set((i - (n - 1) / 2) * Math.min(0.11, 0.4 / n), baseY, (i % 2) * 0.02);
-      if (id === 'ikura') p.scale.setScalar(1.4);
+      const p = piece(id), r = Math.floor(i / cols), c = i % cols, inRow = Math.min(cols, n - r * cols);
+      p.position.set((c - (inRow - 1) / 2) * gx, baseY + r * 0.004, (r - (rows - 1) / 2) * gz);
+      p.scale.multiplyScalar((id === 'ikura' ? 1.4 : 1) * k);
+      p.rotation.y += (i % 2 ? 1 : -1) * 0.06;
       this.content.add(p);
     });
     // what to do next

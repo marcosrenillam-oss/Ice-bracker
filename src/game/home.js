@@ -14,6 +14,7 @@ import { WARDROBE, NEIGHBORS, VIPS } from './data.js';
 const CH = 1.35;            // characters are a bit bigger out here so they read on a phone
 const WALK = 2.6;           // Kiri's walking speed
 const RADIUS = 11.5;
+const HOUSE_CH = 0.8; // chefs in the houses: furniture-sized, like a dollhouse
 const MAXSEP = 10;           // two players stay within this distance so both fit on screen        // how far from the plaza centre you can wander
 const TRUCK_AT = new THREE.Vector3(-2.6, 0, 0.4);
 
@@ -440,8 +441,8 @@ export class Home {
       this.where = 'h' + i; this.view = 'in'; this.walk = null; this.walkingTo = null;
       this.ch.forEach((h, k) => {
         if (this.online && h.i !== this.meIdx) return;
-        hs.scene.add(h.c.group); h.c.group.scale.setScalar(1.05); h.walk = null; h.following = false;
-        h.c.group.position.copy(hs.door).add(new THREE.Vector3(-0.3 - k * 0.7, 0, 0.3 + k * 0.4)); hs.collide(h.c.group.position); h.c.faceYaw = -Math.PI / 2; h.c.play('idle');
+        hs.scene.add(h.c.group); h.c.group.scale.setScalar(HOUSE_CH); h.walk = null; h.following = false;
+        h.c.group.position.copy(hs.door).add(new THREE.Vector3(-0.45 - k * 0.15, 0, k ? -0.75 : 0.45)); hs.collide(h.c.group.position); h.c.faceYaw = -Math.PI / 2; h.c.play('idle');
       });
       this.snap = true; this.lkey = null; this.game.audio.play('door'); this.game.audio.setTrack('house');
       this.game.ui.refreshHouseBtn?.();
@@ -541,6 +542,8 @@ export class Home {
     } else {
       const pl = this.focusMode === 'room' ? this.interior : this.place;
       pl.update(dt, this.t);
+      // furniture can appear (or be moved) under a chef standing still: step out of it
+      if (this.inHouse) for (const h of this.ch) if (h.c.group.parent === pl.scene && !(this.online && h.i !== this.meIdx)) pl.collide(h.c.group.position);
       if (this.focusMode === 'kiri' && this.where !== 'out') this.updateCamera(dt, pl.camera);
       else pl.updateCamera(this.where !== 'out' ? (this.coop && !this.online ? (k.group.position.x + this.bao.group.position.x) / 2 : this.mine.group.position.x) : 0, dt, this.snap, this.cover);
       this.snap = false;
@@ -648,7 +651,7 @@ export class Home {
   remoteMove(h, dt) {
     const m = this.remote, c = h.c; if (!m) return;
     const scene = m.in ? this.placeOf(m.in === true ? 'in' : m.in).scene : this.scene;
-    if (c.group.parent !== scene) { scene.add(c.group); c.group.scale.setScalar(m.in ? 1.05 : CH); c.group.position.set(m.x, 0, m.z); }
+    if (c.group.parent !== scene) { scene.add(c.group); c.group.scale.setScalar(!m.in ? CH : m.in[0] === 'h' ? HOUSE_CH : 1.05); c.group.position.set(m.x, 0, m.z); }
     const p = c.group.position, to = new THREE.Vector3(m.x, 0, m.z), d = p.distanceTo(to);
     if (d > 4) p.copy(to); else p.lerp(to, 1 - Math.exp(-dt * 10));
     c.faceYaw = m.y;

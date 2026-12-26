@@ -323,8 +323,14 @@ export class Game {
     c.addEventListener('pointerdown', (e) => {
       this.audio.unlock();
       if (P.has(e.pointerId)) return;
-      P.set(e.pointerId, { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, who: side(e.clientX), first: P.size === 0 });
+      const st = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, who: side(e.clientX), first: P.size === 0 };
+      P.set(e.pointerId, st);
       try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      // in the kitchen, everything but the board answers the moment a finger lands (the board waits: it can be a swipe)
+      if (this.mode === 'service') {
+        const h = this.service.hit(e.clientX, e.clientY);
+        if (h && h.k !== 'board' && !this.service.expectsSwipe(e.clientX, e.clientY)) { st.fired = true; this.service.tap(e.clientX, e.clientY); }
+      }
     });
     c.addEventListener('pointermove', (e) => {
       const s = P.get(e.pointerId); if (!s) return;
@@ -346,10 +352,10 @@ export class Game {
       const dx = e.clientX - s.x, dy = e.clientY - s.y, dist = Math.hypot(dx, dy), dur = e.timeStamp - s.t;
       if (this.mode === 'garage') { if (!s.dragging && dist < 14 && dur < 600) this.home.tap(e.clientX, e.clientY, s.who); else this.home.release(s.who); return; }
       if (s.fired) return;
-      if (dist < 14 && dur < 450) {
-        if (this.mode === 'service') this.service.tap(e.clientX, e.clientY);
+      if (dist < 18 && (dur < 450 || this.mode === 'service')) {
+        if (this.mode === 'service') this.service.tap(s.x, s.y);
         else if (this.mode === 'drive') this.drive.tap(e.clientX);
-      } else if (dist >= 14) {
+      } else if (dist >= 18) {
         if (this.mode === 'service') this.service.swipe(dx, dy, s.x, s.y);
         else if (this.mode === 'drive') this.drive.swipe(dx, dy);
       }

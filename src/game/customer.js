@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { SPECIES, OUTFITS, HATS } from './data.js';
 import { mat } from './food.js';
 import { buildCostume, animateCostume } from './costumes.js';
+import { softenPet, conformWear, bodyBand, bodySurface } from './soften.js';
 
 export const PET_MODELS = ['beaver', 'bunny', 'cat', 'chick', 'cow', 'deer', 'dog', 'elephant', 'fox', 'giraffe', 'hog', 'koala', 'lion', 'monkey', 'panda', 'parrot', 'penguin', 'pig', 'polar', 'tiger'];
 const MODELS = {};
@@ -22,6 +23,7 @@ export async function loadPets(onProgress) {
         o.material.roughness = 0.75; o.material.metalness = 0;
       }
     });
+    softenPet(gl.scene);
     MODELS[id] = { scene: gl.scene, clips: gl.animations, cube: CUBE };
     onProgress?.(++done / PET_MODELS.length);
   }));
@@ -84,6 +86,10 @@ export class Customer {
     this.hat = hat; this.costume = costume || 'none'; this.dressUp();
   }
   dressUp() {
+    this.dressRaw();
+    conformWear(this.body, this.wear);
+  }
+  dressRaw() {
     this.wear.clear();
     // accessories are laid out on a nominal 0.92 cube; stretch them onto the real 1.26-wide body (see costumes.js)
     const W = new THREE.Group(); W.scale.set(1.26 / 0.92, 1.18 / 1.02, 1.26 / 0.92); W.position.z = -0.24 * 1.26 / 0.92;
@@ -94,14 +100,20 @@ export class Customer {
     if (this.costume !== 'none') return;
     this.wear.add(W);
     // scarf around the bottom of the cube, or Kiri's apron
-    const scarf = M(G(`scarf${w.toFixed(2)}${d.toFixed(2)}`, () => new RoundedBoxGeometry(w * 1.04, ht * 0.13, d * 1.04, 2, 0.03)), this.outM, cx, bot + ht * 0.1, cz);
-    W.add(scarf);
+    // a scarf of soft cloth that wraps the round body
+    const scarf = M(bodyBand(0.1, 0.26, 0.05), this.outM); scarf.userData.conformed = true;
+    this.wear.add(scarf);
     if (this.apron) {
       const ap = M(G(`apron${w.toFixed(2)}`, () => new RoundedBoxGeometry(w * 0.7, ht * 0.3, 0.04, 2, 0.015)), this.outM, cx, bot + ht * 0.2, front + 0.02);
       W.add(ap);
       const pocket = M(G('pocket', () => new RoundedBoxGeometry(0.22, 0.1, 0.02, 2, 0.008)), mat('#FFF9F0', { roughness: 0.7 }), cx, bot + ht * 0.17, front + 0.045); W.add(pocket);
     } else {
-      const knot = M(G('knot', () => new THREE.SphereGeometry(0.07, 10, 8)), this.outM, cx + w * 0.3, bot + ht * 0.08, front + 0.04); knot.scale.set(1.2, 0.8, 0.6); W.add(knot);
+      // the knot, tied at the front-right with two little ends
+      const kp = new THREE.Vector3(), kn = new THREE.Vector3(); bodySurface(0.45, 0.18, 0.9, kp, kn);
+      const knot = new THREE.Group(); knot.position.copy(kp).addScaledVector(kn, 0.06); knot.lookAt(knot.position.clone().add(kn)); knot.userData.conformed = true;
+      const kb = M(G('knot3', () => new THREE.SphereGeometry(0.075, 14, 10)), this.outM); kb.scale.set(1.15, 0.9, 0.7); kb.userData.conformed = true; knot.add(kb);
+      for (const sd of [-1, 1]) { const tail = M(G('knotT', () => new THREE.ConeGeometry(0.055, 0.16, 10)), this.outM, sd * 0.05, -0.1, -0.01); tail.rotation.z = sd * 0.45 + Math.PI; tail.userData.conformed = true; knot.add(tail); }
+      this.wear.add(knot);
     }
     this.addHat(W, this.hat, { w, d, top, front, cx, cz, ht });
   }
@@ -109,12 +121,15 @@ export class Customer {
     const accent = mat(pick(['#FFF9F0', '#2F3437', '#F2C14E', '#E8455B', '#3A7CA5']), { roughness: 0.6 });
     const white = mat('#FFFFFF', { roughness: 0.85 });
     if (h === 'cap') {
-      W.add(M(G(`cap${w.toFixed(2)}`, () => new RoundedBoxGeometry(w * 0.86, 0.16, d * 0.86, 3, 0.07)), this.outM, cx, top + 0.05, cz));
-      W.add(M(G(`brim${w.toFixed(2)}`, () => new RoundedBoxGeometry(w * 0.6, 0.04, 0.32, 2, 0.015)), accent, cx, top + 0.0, front + 0.06));
+      // a soft dome with a curved peak
+      const dome = M(G('capdome', () => new THREE.SphereGeometry(0.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)), this.outM, cx, top - 0.06, cz); dome.scale.set(w * 0.84, 0.36, d * 0.84); W.add(dome);
+      W.add(M(G('capbtn', () => new THREE.SphereGeometry(0.035, 10, 8)), accent, cx, top + 0.12, cz));
+      const brim = M(G('capbrim', () => new THREE.CylinderGeometry(0.5, 0.5, 0.035, 24, 1, false, -Math.PI / 2, Math.PI)), accent, cx, top - 0.04, front - 0.12); brim.scale.set(w * 0.62, 1, 0.62); brim.rotation.x = 0.12; W.add(brim);
     } else if (h === 'beanie') {
-      W.add(M(G(`bea${w.toFixed(2)}`, () => new RoundedBoxGeometry(w * 1.06, 0.24, d * 1.06, 3, 0.08)), accent, cx, top - 0.04, cz));
-      W.add(M(G(`bear${w.toFixed(2)}`, () => new RoundedBoxGeometry(w * 1.1, 0.08, d * 1.1, 2, 0.03)), this.outM, cx, top - 0.15, cz));
-      W.add(M(G('pom', () => new THREE.SphereGeometry(0.1, 12, 8)), this.outM, cx, top + 0.14, cz));
+      // a knitted dome with a rolled cuff and a pompom
+      const bea = M(G('beadome', () => new THREE.SphereGeometry(0.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)), accent, cx, top - 0.16, cz); bea.scale.set(w * 1.02, 0.52, d * 1.02); W.add(bea);
+      const cuff = M(G('beacuff', () => new THREE.TorusGeometry(0.5, 0.06, 8, 32)), this.outM, cx, top - 0.15, cz); cuff.rotation.x = Math.PI / 2; cuff.scale.set(w * 1.0, d * 1.0, 1); W.add(cuff);
+      W.add(M(G('pom', () => new THREE.SphereGeometry(0.1, 12, 8)), this.outM, cx, top + 0.12, cz));
     } else if (h === 'flower') {
       const f = new THREE.Group(); f.position.set(cx + w * 0.32, top + 0.03, front - 0.12); W.add(f);
       for (let i = 0; i < 5; i++) { const p = M(G('petal', () => new THREE.SphereGeometry(0.07, 10, 8)), mat('#FFB3C7'), Math.cos(i * 1.256) * 0.075, 0, Math.sin(i * 1.256) * 0.075); p.scale.y = 0.45; f.add(p); }
@@ -133,8 +148,9 @@ export class Customer {
       for (let i = 0; i < 6; i++) W.add(M(G('puff', () => new THREE.SphereGeometry(0.17, 14, 10)), white, cx + Math.cos(i * 1.047) * 0.16, top + 0.3, cz + Math.sin(i * 1.047) * 0.16));
       W.add(M(G('puffc', () => new THREE.SphereGeometry(0.2, 14, 10)), white, cx, top + 0.38, cz));
     } else if (h === 'headband' || h === 'band') {
-      W.add(M(G(`hb${w.toFixed(2)}`, () => new RoundedBoxGeometry(w * 1.05, 0.09, d * 1.05, 2, 0.03)), mat('#FFF9F0', { roughness: 0.7 }), cx, top - 0.09, cz));
-      W.add(M(G('hbd', () => new THREE.SphereGeometry(0.06, 10, 8)), mat('#E8455B'), cx, top - 0.09, front + 0.03));
+      const hb = M(bodyBand(1.02, 1.13, 0.035), mat('#FFF9F0', { roughness: 0.7 })); hb.userData.conformed = true; this.wear.add(hb);
+      const dp = new THREE.Vector3(), dn = new THREE.Vector3(); bodySurface(0, 1.075, 1, dp, dn);
+      const dot = M(G('hbd', () => new THREE.SphereGeometry(0.06, 10, 8)), mat('#E8455B')); dot.position.copy(dp).addScaledVector(dn, 0.05); dot.userData.conformed = true; this.wear.add(dot);
     }
   }
 
