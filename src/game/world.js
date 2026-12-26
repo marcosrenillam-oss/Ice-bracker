@@ -206,9 +206,11 @@ export function petals(count = 60, area = 14) {
 export function stringLights(len, lamps, cols = ['#FFD98A', '#FF8FA3', '#8FD9C2']) {
   const g = new THREE.Group();
   const n = Math.round(len / 0.45);
+  // one material per colour (they all glow together), so the bulbs can be drawn in a single batch each
+  const mats = cols.map((c) => { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.3 }); lamps?.push(m); return m; });
   for (let i = 0; i <= n; i++) {
     const t = i / n, x = -len / 2 + t * len, y = -Math.sin(t * Math.PI) * 0.35;
-    const m = new THREE.MeshStandardMaterial({ color: cols[i % cols.length], emissive: cols[i % cols.length], emissiveIntensity: 0.3 }); lamps?.push(m);
+    const m = mats[i % mats.length];
     g.add(M(G('bulb', () => new THREE.SphereGeometry(0.06, 8, 6)), m, x, y, 0, false));
   }
   return g;

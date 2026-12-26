@@ -2,6 +2,7 @@
 // the route board and grandma Hana's house are places to visit, and the neighbours stroll about and chat
 // (two of them have a tip for the day). Tapping the truck lets you step inside its kitchen.
 import * as THREE from 'three';
+import { mergeStatic } from './batch.js';
 import { Env, tree, bush, animateBackdrop, crate, barrel, stringLights } from './world.js';
 import { model } from './assets.js';
 import { groundTex, canvasTex, signTex } from './tex.js';
@@ -208,6 +209,8 @@ export class Home {
     for (const [x, z, r] of [[-5.2, 6.4, 0.6], [5.6, 6.6, -0.5], [-7.2, -1.6, Math.PI / 2]]) { put('town/stall-bench', x, z, r, 2.2); block(x, z, 0.9); }
     for (let i = 0; i < 9; i++) { const a = Math.PI * 0.3 + i * 0.16; put('town/hedge-large', Math.cos(a) * 10.4, Math.sin(a) * 10.4, -a, 1.8); }
     put('town/cart', -6.8, 1.8, 1.0, 1.6); block(-6.8, 1.8, 1.0);
+    // everything above that stands still: a few batches instead of hundreds of draw calls
+    mergeStatic(s, { skip: [...this.hits, this.water, this.ground], cell: 24 });
   }
   // the name boards by the houses' doors follow the players' names
   refreshHouseSigns() {

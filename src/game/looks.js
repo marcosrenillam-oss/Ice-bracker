@@ -20,18 +20,32 @@ export const LOOKS = [
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const COMMON = `
 uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform sampler2D tPaper;
-uniform vec2 res; uniform float dpr; uniform float time; uniform float aspect; uniform float cNear; uniform float cFar; uniform float hasDepth;
+uniform vec2 res; uniform float dpr; uniform float time; uniform float aspect; uniform float cNear; uniform float cFar; uniform float hasDepth; uniform float exposure;
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+// the style pass is also the output pass: tone mapping (three's Neutral) and sRGB happen here, saving a full-screen pass
+vec3 neutralTM(vec3 color) {
+  color *= exposure;
+  float x = min(color.r, min(color.g, color.b));
+  color -= x < 0.08 ? x - 6.25 * x * x : 0.04;
+  float peak = max(color.r, max(color.g, color.b));
+  if (peak < 0.76) return color;
+  float newPeak = 1.0 - 0.0576 / (peak - 0.52);
+  color *= newPeak / peak;
+  return mix(color, vec3(newPeak), 1.0 - 1.0 / (0.15 * (peak - newPeak) + 1.0));
+}
+vec3 toSRGB(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(pow(c, vec3(0.41666)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }
+vec3 src(vec2 uv) { return toSRGB(neutralTM(texture2D(tDiffuse, uv).rgb)); }
+// brightness of a neighbour for edge finding: cheap (tone-mapped luminance, gamma 2 instead of the exact sRGB curve)
+float srcL(vec2 uv) { return sqrt(clamp(lum(neutralTM(texture2D(tDiffuse, uv).rgb)), 0.0, 1.0)); }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // washi paper, tiled: r = grain, g = soft blotches, b = fibres
 vec3 paper(vec2 sp) { return texture2D(tPaper, sp / 256.0).rgb; }
 // Sobel edge strength of the picture around uv, d pixels apart
+// (four taps on the diagonals, scaled to read like a Sobel filter)
 float edge(vec2 uv, vec2 d) {
-  float tl = lum(texture2D(tDiffuse, uv + d * vec2(-1, 1)).rgb), t = lum(texture2D(tDiffuse, uv + d * vec2(0, 1)).rgb), tr = lum(texture2D(tDiffuse, uv + d * vec2(1, 1)).rgb);
-  float l = lum(texture2D(tDiffuse, uv + d * vec2(-1, 0)).rgb), r = lum(texture2D(tDiffuse, uv + d * vec2(1, 0)).rgb);
-  float bl = lum(texture2D(tDiffuse, uv + d * vec2(-1, -1)).rgb), b = lum(texture2D(tDiffuse, uv + d * vec2(0, -1)).rgb), br = lum(texture2D(tDiffuse, uv + d * vec2(1, -1)).rgb);
-  float gx = tr + 2.0 * r + br - tl - 2.0 * l - bl, gy = tl + 2.0 * t + tr - bl - 2.0 * b - br;
+  float tl = srcL(uv + d * vec2(-1, 1)), tr = srcL(uv + d * vec2(1, 1)), bl = srcL(uv + d * vec2(-1, -1)), br = srcL(uv + d * vec2(1, -1));
+  float gx = (tr + br - tl - bl) * 2.0, gy = (tl + tr - bl - br) * 2.0;
   return length(vec2(gx, gy));
 }
 // Outlines from the scene's depth: 1/z changes linearly across any flat face on screen, so its second
@@ -50,7 +64,7 @@ const SHADERS = {
   ukiyo: `${COMMON}
 void main() {
   vec2 px = 1.0 / res, sp = gl_FragCoord.xy / max(1.0, dpr * 0.85);
-  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  vec3 c = src(vUv);
   float l = lum(c);
   // a few soft tone steps, like the separate blocks of a print
   float x = l * 4.0, q = (floor(x) + smoothstep(0.3, 0.7, fract(x))) / 4.0;
@@ -78,7 +92,7 @@ void main() {
   anime: `${COMMON}
 void main() {
   vec2 px = 1.0 / res;
-  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  vec3 c = src(vUv);
   float l = lum(c);
   // crisp two-tone cel shading with a small highlight band
   float lit = smoothstep(0.25, 0.3, l), hi = smoothstep(0.82, 0.87, l);
@@ -96,7 +110,7 @@ void main() {
   film: `${COMMON}
 void main() {
   vec2 q = vUv - 0.5, dir = q * 0.006;
-  vec3 c = vec3(texture2D(tDiffuse, vUv + dir).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - dir).b);
+  vec3 c = vec3(src(vUv + dir).r, src(vUv).g, src(vUv - dir).b);
   float l = lum(c);
   c = mix(c, c * vec3(1.1, 1.0, 0.84), smoothstep(0.25, 1.0, l));      // warm highlights
   c += vec3(-0.015, 0.012, 0.035) * (1.0 - smoothstep(0.0, 0.5, l));  // teal shadows
@@ -114,8 +128,8 @@ void main() {
   vec2 w = vec2(texture2D(tPaper, sp / 900.0).g, texture2D(tPaper, sp / 900.0 + 0.37).g) - 0.5;
   vec2 uv = vUv + w * px * 6.0 * dpr;
   vec2 b = px * 1.6 * dpr;
-  vec3 c = (texture2D(tDiffuse, uv).rgb * 2.0 + texture2D(tDiffuse, uv + vec2(b.x, 0)).rgb + texture2D(tDiffuse, uv - vec2(b.x, 0)).rgb
-          + texture2D(tDiffuse, uv + vec2(0, b.y)).rgb + texture2D(tDiffuse, uv - vec2(0, b.y)).rgb) / 6.0;
+  vec3 c = toSRGB(neutralTM((texture2D(tDiffuse, uv).rgb * 2.0 + texture2D(tDiffuse, uv + vec2(b.x, 0)).rgb + texture2D(tDiffuse, uv - vec2(b.x, 0)).rgb
+          + texture2D(tDiffuse, uv + vec2(0, b.y)).rgb + texture2D(tDiffuse, uv - vec2(0, b.y)).rgb) / 6.0));
   float l = lum(c);
   // softer, lighter colours, with a few gentle tone steps
   c = mix(vec3(l), c, 0.9);
@@ -166,7 +180,7 @@ export class Looks {
     for (const [id, frag] of Object.entries(SHADERS)) {
       this.passes[id] = new ShaderPass(new THREE.ShaderMaterial({
         uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tPaper: { value: null }, res: { value: new THREE.Vector2(1, 1) }, dpr: { value: 1 }, time: { value: 0 },
-          aspect: { value: 1 }, cNear: { value: 0.1 }, cFar: { value: 100 }, hasDepth: { value: 0 } },
+          aspect: { value: 1 }, cNear: { value: 0.1 }, cFar: { value: 100 }, hasDepth: { value: 0 }, exposure: { value: 1 } },
         vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false,
       }));
     }
@@ -174,13 +188,12 @@ export class Looks {
     for (const p of Object.values(this.passes)) p.material.uniforms.tPaper.value = paperTex;
   }
   get first() { return this.game.renderPass; }
-  // rebuild the chain: [scene] → bloom → output → [style]
+  // rebuild the chain: [scene] → bloom → style (which also tone-maps), or → output for the plain look
   apply(id) {
     const g = this.game, c = g.composer;
     if (!LOOKS.some((l) => l.id === id)) id = LOOKS[0].id;
     this.id = id;
-    c.passes = [this.first, g.bloom, g.outputPass];
-    if (this.passes[id]) c.passes.push(this.passes[id]);
+    c.passes = [this.first, g.bloom, this.passes[id] || g.outputPass];
     document.documentElement.dataset.look = id;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', LOOKS.find((l) => l.id === id).theme);
     if (g.w) g.resize(g.w, g.h);
@@ -198,6 +211,7 @@ export class Looks {
     const p = this.passes[this.id]; if (!p) return;
     // the scene is drawn into the composer's current read buffer, whose depth the outlines use
     const u = p.material.uniforms, depth = this.game.composer.readBuffer.depthTexture;
+    u.exposure.value = this.game.renderer.toneMappingExposure;
     u.time.value = t; u.tDepth.value = depth; u.hasDepth.value = depth ? 1 : 0; u.cNear.value = camera.near; u.cFar.value = camera.far;
   }
 }

@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { COSMETICS, TRUCK_TIERS } from './data.js';
 import { awningTex, signTex, woodTex, decalTex } from './tex.js';
 import { mat, piece, dish } from './food.js';
+import { mergeStatic } from './batch.js';
 
 const rb = (w, h, d, r, s = 4) => new RoundedBoxGeometry(w, h, d, s, r);
 const M = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o; };
@@ -135,6 +136,10 @@ export class Truck {
     sh.rotation.x = -Math.PI / 2; sh.position.y = 0.01; this.group.add(sh);
 
     this.roof = new THREE.Group(); this.roof.position.set(boxX, top + 0.03, 0.35); this.body.add(this.roof);
+    // ~100 little parts → a couple of dozen draw calls; what moves or gets swapped stays separate
+    mergeStatic(this.body, { skip: [this.awning, this.lantern, this.sign, this.roof, ...this.decals] });
+    mergeStatic(this.awning, { skip: [this.bulbs] });
+    for (const w of this.wheels) mergeStatic(w);
     const prev = this.equip; this.equip = {};
     if (Object.keys(prev).length) this.apply(prev);
   }
@@ -176,6 +181,7 @@ export class Truck {
       const b = new THREE.Mesh(geo, m); b.position.set(x, -0.28 - Math.abs(sag), -0.68); b.scale.y = 1.2; this.bulbs.add(b); this.bulbMats.push(m);
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.12), wire); w.position.set(x, -0.2, -0.68); this.bulbs.add(w);
     }
+    mergeStatic(this.bulbs);
   }
 
   buildRoof(id) {
@@ -216,6 +222,7 @@ export class Truck {
       const tail = M(new THREE.ConeGeometry(0.16, 0.3, 3), mat('#E8455B', { side: THREE.DoubleSide }), -1.75, 0, 0); tail.rotation.z = -Math.PI / 2; koi.add(tail); segs.push(tail);
       this.koiSegs = segs;
     }
+    mergeStatic(this.roof, { skip: [this.koi, this.catPaw].filter(Boolean) });
   }
 
   setNight(k) {

@@ -7,6 +7,7 @@ import { groundTex } from './tex.js';
 import { model } from './assets.js';
 import { Env, tree, bush, building, lampPost, palm, bamboo, stoneLantern, crate, cloud, seed, srand, umbrella, jpHouse, yatai, utilityPole, torii, rock, fishStall, barrel } from './world.js';
 import { INGREDIENTS } from './data.js';
+import { mergeStatic, disposeBatches } from './batch.js';
 
 const LANES = [-2, 0, 2];
 const M = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o; };
@@ -63,7 +64,7 @@ export class Drive {
     this.lane = 1; this.x = 0;
     const gk = { sakura: 'grass', harbor: 'grass', campus: 'grass', beach: 'sand', neon: 'neon', festival: 'tiles', onsen: 'grass', market: 'grass', temple: 'grass' }[district.theme] || 'grass';
     const gt = groundTex(gk).clone(); gt.needsUpdate = true; gt.repeat.set(40, 40); this.groundMat.map = gt; this.groundMat.needsUpdate = true; this.groundTex = gt;
-    this.world.clear(); this.items.clear();
+    disposeBatches(this.world); this.world.clear(); this.items.clear();
     this.lamps = [];
     seed(district.drive * 13);
     this.props = [];
@@ -113,6 +114,7 @@ export class Drive {
       if (isBuilding) o.rotation.y = s * Math.PI / 2 * -1;
       this.world.add(o); this.props.push(o);
     }
+    for (const o of this.props.slice(-2)) if (!o.userData.batched) { o.userData.batched = true; mergeStatic(o); }
   }
 
   spawnItem(z) {

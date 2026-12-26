@@ -8,6 +8,7 @@ import { Truck } from './truck.js';
 import { mat, piece, dish, rollLog, fishBlock } from './food.js';
 import { woodTex, bambooTex, radialTex } from './tex.js';
 import { Env, backdrop, animateBackdrop } from './world.js';
+import { mergeStatic, disposeBatches } from './batch.js';
 import { Customer } from './customer.js';
 import { model } from './assets.js';
 import { HAPTIC } from '../engine/haptics.js';
@@ -181,9 +182,10 @@ export class Service {
   start(districtId) {
     const st = this.state.d;
     this.district = districtById(districtId);
-    if (this.backdrop) this.scene.remove(this.backdrop);
+    if (this.backdrop) { this.scene.remove(this.backdrop); disposeBatches(this.backdrop); }
     this.lamps = []; this.glow = [];
     this.backdrop = backdrop(this.district.theme, this.lamps, this.glow);
+    mergeStatic(this.backdrop, { cell: 10 });
     this.scene.add(this.backdrop);
     this.game.applyPaint(this.wall.material);
     this.awnMat.map = this.game.truck.awnMat.map; this.awnMat.emissiveMap = this.awnMat.map; this.awnMat.needsUpdate = true;

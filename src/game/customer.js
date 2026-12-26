@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { SPECIES, OUTFITS, HATS } from './data.js';
 import { mat } from './food.js';
 import { buildCostume, animateCostume } from './costumes.js';
+import { mergeStatic } from './batch.js';
 import { softenPet, conformWear, bodyBand, bodySurface } from './soften.js';
 
 export const PET_MODELS = ['beaver', 'bunny', 'cat', 'chick', 'cow', 'deer', 'dog', 'elephant', 'fox', 'giraffe', 'hog', 'koala', 'lion', 'monkey', 'panda', 'parrot', 'penguin', 'pig', 'polar', 'tiger'];
@@ -88,6 +89,8 @@ export class Customer {
   dressUp() {
     this.dressRaw();
     conformWear(this.body, this.wear);
+    // a dozen bits of clothing → a draw call per colour (pieces that wag or flap stay loose)
+    mergeStatic(this.wear, { skip: this.costAnim.map((a) => a.o), cache: true });
   }
   dressRaw() {
     this.wear.clear();

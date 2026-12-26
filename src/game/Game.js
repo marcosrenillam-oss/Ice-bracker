@@ -44,7 +44,7 @@ export class Game {
     const pmrem = new THREE.PMREMGenerator(r);
     this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     // the composer draws with anti-aliasing and keeps the scene's depth, which the styles trace outlines from
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: (window.devicePixelRatio || 1) > 2.5 ? 2 : 4 });
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
     rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.FloatType;
     this.composer = new EffectComposer(r, rt);
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
@@ -113,24 +113,36 @@ export class Game {
 
   resize(w, h) {
     this.w = w; this.h = h;
-    const q = this.settings.quality;
-    const cap = q === 'low' ? 1 : q === 'medium' ? 1.5 : q === 'high' ? 2.5 : Math.min(2, window.devicePixelRatio > 2.5 ? 1.75 : 2);
-    const dpr = Math.min(window.devicePixelRatio || 1, cap);
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w, h, false);
-    this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
-    this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
-    this.renderer.shadowMap.enabled = q !== 'low';
-    this.bloomOn = q !== 'low';
-    this.bloom.enabled = this.bloomOn;
-    this.looks?.resize(w, h, dpr);
+    this.applyRes();
     for (const s of [this.garage, this.drive, this.service]) s?.layout(w, h);
     if (this.ui?.tab) requestAnimationFrame(() => this.ui.applyFocus()); // the panel changed shape: reframe
   }
 
+  // pixel density, anti-aliasing and effects for the quality setting (and, on 'auto', the measured frame rate)
+  applyRes() {
+    const { w, h } = this; if (!w) return;
+    const q = this.settings.quality, max = this.dprMax();
+    // phones start at 1.5× (sharp, and far lighter than 2× or 3×); 'auto' then adapts
+    if (q === 'auto') { if (this.dyn == null) this.dyn = Math.min(max, matchMedia('(pointer: coarse)').matches ? 1.5 : 2); }
+    const dpr = q === 'auto' ? Math.min(this.dyn, max) : max;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
+    this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
+    // multisampling: dense screens need less of it (the ink outlines hide the rest)
+    const samples = q === 'low' ? 0 : q === 'high' ? 4 : dpr >= 1.2 ? 2 : 4;
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) if (t.samples !== samples) { t.samples = samples; t.dispose(); }
+    this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
+    this.renderer.shadowMap.enabled = q !== 'low';
+    this.bloomOn = q !== 'low';
+    this.looks?.resize(w, h, dpr);
+  }
+
   renderScene(scene, camera) {
     this.last = [scene, camera];
-    if (this.bloomOn || this.looks.needsComposer) { this.looks.frame(scene, camera, this.clock?.getElapsed?.() || 0); this.composer.render(); }
+    // bloom only where it shows (night streets, neon); by day it costs a fifth of the frame for almost nothing
+    const bloom = this.bloomOn && (this.settings.quality === 'high' || this.bloom.strength >= 0.4);
+    this.bloom.enabled = bloom;
+    if (bloom || this.looks.needsComposer) { this.looks.frame(scene, camera, this.clock?.getElapsed?.() || 0); this.composer.render(); }
     else this.renderer.render(scene, camera);
   }
   setLook(id) { this.looks.apply(id); this.setSettings({ look: this.looks.id }); }
@@ -151,8 +163,37 @@ export class Game {
   }
 
   tick() {
+    const now = performance.now(), raw = this.lastRaf ? now - this.lastRaf : 16.7; this.lastRaf = now;
+    // learn the screen's refresh rate; on 120 Hz screens draw at a steady 60 (half the heat, no stutter when the phone warms up)
+    if ((this.rafN = (this.rafN || 0) + 1) <= 90) { (this.rafS ||= []).push(raw); if (this.rafN === 90) { const v = this.rafS.slice(15).sort((a, b) => a - b); this.cap60 = v[v.length >> 1] < 10; } }
+    if (this.cap60 && this.lastDraw && now - this.lastDraw < 12.5) return;
+    const frameMs = this.lastDraw ? now - this.lastDraw : 16.7; this.lastDraw = now;
     this.clock.update(); const dt = Math.min(0.05, this.clock.getDelta());
     this.step(dt);
+    this.watchPerf(frameMs);
+  }
+  // 'auto' quality: the resolution follows the frame rate. Too slow for a second → render fewer pixels;
+  // steady 60 for a while → try a few more (waiting longer each time it had to step down, so it settles).
+  watchPerf(ms) {
+    if (this.settings.quality !== 'auto' || document.hidden || !this.w) return;
+    const P = (this.perf ||= { acc: 0, n: 0, good: 0, wait: 3, settle: 2500 });
+    if (P.settle > 0) { P.settle -= ms; return; } // just changed, or a new scene compiling its shaders
+    if (ms > 150) return; // a hitch (loading, switching apps): not the steady cost
+    P.acc += ms; P.n++;
+    if (P.acc < 1000) return;
+    const avg = P.acc / P.n; P.acc = 0; P.n = 0;
+    const max = this.dprMax(), min = Math.max(Math.min(1, max), P.floor || 0);
+    // did the last step down help? If not, the phone is capping the frame rate (battery saver), not
+    // struggling with pixels: put the sharpness back and don't go below it again
+    if (P.tried) { const t = P.tried; P.tried = null; if (avg > t.avg * 0.88) { P.floor = t.dyn; this.setDyn(t.dyn); return; } }
+    if (avg > 20 && this.dyn > min + 0.01) { P.tried = { dyn: this.dyn, avg }; this.setDyn(Math.max(min, this.dyn - (avg > 28 ? 0.35 : 0.2))); P.good = 0; P.wait = Math.min(P.wait * 2, 60); }
+    else if (avg < 17.6 && this.dyn < max - 0.01) { if (++P.good >= P.wait) { P.good = 0; this.setDyn(Math.min(max, this.dyn + 0.125)); } }
+    else P.good = 0;
+  }
+  setDyn(d) { this.dyn = Math.round(d * 1000) / 1000; if (this.perf) this.perf.settle = 1500; this.applyRes(); }
+  dprMax() {
+    const q = this.settings.quality, dev = window.devicePixelRatio || 1;
+    return q === 'low' ? 1 : q === 'medium' ? Math.min(dev, 1.5) : q === 'high' ? Math.min(dev, 2.5) : Math.min(dev, 2);
   }
   step(dt) {
     if (this.mode === 'garage') this.garage.update(dt);
@@ -172,6 +213,7 @@ export class Game {
   setMode(m) {
     for (const [k, s] of [['garage', this.garage], ['drive', this.drive], ['service', this.service]]) if (k !== m && this.mode === k) s.stop();
     this.mode = m;
+    if (this.perf) this.perf.settle = 2500; // the new scene compiles shaders: don't judge its first moments
     this.audio.setTrack?.(m === 'drive' ? 'drive' : m === 'service' ? (this.service.district?.festival ? 'festival' : this.service.district?.night ? 'night' : 'service') : this.home?.inHouse ? 'house' : 'home');
     this.ui?.setMode(m);
   }
